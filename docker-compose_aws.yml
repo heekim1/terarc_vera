@@ -1,0 +1,40 @@
+services:
+  agentic-ai:
+    platform: linux/amd64
+    build:
+      context: ./agentic_ai
+      dockerfile: ./Dockerfile_aws
+    command: /app/entrypoint.sh
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./agentic_ai/.env
+    environment:
+      UVICORN_WORKERS: "2"
+      INGEST_PDF_OCR_ZOOM: "3"
+      RESOURCES_ROOT: /app/resources
+      INGEST_USE_FILE_STAMP_FOR_SKIP: "false"
+    volumes:
+      - /home/pred-dev/terarc_vera_data/Auth:/app/Auth
+      - /home/pred-dev/terarc_vera_data/Catalog:/app/Catalog
+      - /home/pred-dev/terarc_vera_data/chroma_db:/app/chroma_db
+      - /home/pred-dev/terarc_vera_data/chat_rooms:/app/chat_rooms
+      - /home/pred-dev/terarc_vera_data/resources:/app/resources
+    restart: unless-stopped
+    networks:
+      - sciquery-net
+
+  agentic-ui:
+    platform: linux/amd64
+    build:
+      context: ./agentic_ui
+      dockerfile: ./Dockerfile
+    ports:
+      - "5173:5173"
+    restart: unless-stopped
+    networks:
+      - sciquery-net
+
+networks:
+  sciquery-net:
+    driver: bridge

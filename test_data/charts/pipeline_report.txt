@@ -1,0 +1,9 @@
+Q3 Pipeline Performance Report - Terarc Knowledge Platform (Tori AI)
+
+During the July audit, our agentic workflows processed a total of 14,200 incoming scientific queries.
+In terms of query categories, literature synthesis made up the bulk of activity with 6,800 requests,
+followed by clinical trial status lookups at 4,100 queries, report generation tasks at 2,100, and CRM
+data syncs rounding out the rest with 1,200 requests.
+
+Regarding BD team adoption: week 1 recorded 120 active users, growing to 280 users in week 2, 450 users
+in week 3, and reaching a peak of 620 active users by week 4.

@@ -1,0 +1,55 @@
+# OS
+.DS_Store
+
+# Secrets / env
+.env
+*.env
+*.env.local
+.env_dev
+.env_prod
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Node / frontend
+node_modules/
+dist/
+.vite/
+coverage/
+
+# Local runtime artifacts
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
+# Site-specific LLM pricing override (keep llm_pricing.default.json in git)
+agentic_ai/llm_pricing.json
+
+# Chroma / embedding state (local machine generated)
+agentic_ai/chroma_db/
+agentic_ai/.embedded_files.json
+agentic_ai/.posters_pdf_embedded_files.json
+agentic_ai/.posters_png_embedded_files.json
+agentic_ai/.publications_pdf_embedded_files.json
+agentic_ai/.publications_png_embedded_files.json
+agentic_ai/.flyers_pdf_embedded_files.json
+agentic_ai/.flyers_png_embedded_files.json
+agentic_ai/.langchain_cache.db
+
+# IDE
+.idea/
+.vscode/
+.cursor/

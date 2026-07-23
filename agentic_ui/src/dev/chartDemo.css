@@ -1,0 +1,107 @@
+.chart-demo-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 1rem 1rem;
+  overflow: auto;
+  color: var(--ib-text, oklch(22% 0.015 264));
+  background: var(--ib-bg, #f7f7f9);
+}
+
+.chart-demo-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem 1rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--ib-border, oklch(91% 0.005 264));
+  margin-bottom: 0.75rem;
+}
+
+.chart-demo-hint {
+  font-size: 0.82rem;
+  color: var(--ib-text-muted, oklch(55% 0.01 264));
+}
+
+.chart-demo-hint code,
+.chart-demo-uploads code {
+  background: var(--ib-surface-muted, oklch(97.5% 0.006 264));
+  border: 1px solid var(--ib-border, oklch(91% 0.005 264));
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  color: var(--ib-text, oklch(22% 0.015 264));
+}
+
+.chart-demo-width {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.82rem;
+  color: var(--ib-text-secondary, oklch(35% 0.01 264));
+}
+
+.chart-demo-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.chart-demo-tab {
+  border: 1px solid var(--ib-border, oklch(91% 0.005 264));
+  background: var(--ib-surface, #fff);
+  color: var(--ib-text, oklch(22% 0.015 264));
+  border-radius: 8px;
+  padding: 0.35rem 0.65rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.chart-demo-tab:hover {
+  background: var(--ib-surface-muted, oklch(97.5% 0.006 264));
+}
+
+.chart-demo-tab.active {
+  border-color: var(--ib-accent, #4152b3);
+  background: var(--ib-accent-soft, oklch(94% 0.03 264));
+  color: var(--ib-accent-strong, oklch(45% 0.17 264));
+}
+
+.chart-demo-messages {
+  flex: 1;
+  min-height: 200px;
+}
+
+.chart-demo-uploads {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--ib-border, oklch(91% 0.005 264));
+  font-size: 0.88rem;
+  color: var(--ib-text-secondary, oklch(35% 0.01 264));
+}
+
+.chart-demo-uploads h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+  color: var(--ib-text, oklch(22% 0.015 264));
+}
+
+.chart-demo-uploads ul {
+  margin: 0.5rem 0 0;
+  padding-left: 1.2rem;
+}
+
+.chart-demo-uploads li {
+  margin-bottom: 0.35rem;
+}
+
+.chart-demo-badge {
+  margin-left: 0.65rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.2rem 0.5rem;
+  border-radius: 6px;
+  background: var(--ib-accent-soft, oklch(94% 0.03 264));
+  color: var(--ib-accent-strong, oklch(45% 0.17 264));
+  vertical-align: middle;
+}

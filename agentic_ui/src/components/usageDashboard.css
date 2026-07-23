@@ -1,0 +1,390 @@
+/* ── Usage dashboard (admin + app) ── */
+.usage-dash {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.usage-dash-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.usage-dash-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.usage-dash-range-label {
+  margin: 4px 0 0;
+  color: var(--muted, #667085);
+  font-size: 14px;
+}
+
+.usage-dash-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.usage-range-pills {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background: #f2f4f7;
+  border: 1px solid var(--border, #e4e7ec);
+}
+
+.usage-range-pill {
+  border: none;
+  background: transparent;
+  color: #475467;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 7px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.usage-range-pill:hover {
+  color: #101828;
+}
+
+.usage-range-pill.active {
+  background: #fff;
+  color: #101828;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
+}
+
+.usage-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.usage-stat {
+  background: var(--panel, #fff);
+  border: 1px solid var(--border, #e4e7ec);
+  border-radius: 14px;
+  padding: 16px;
+}
+
+.usage-stat.highlight {
+  border-color: oklch(85% 0.05 264);
+  background: var(--ib-accent-soft, oklch(94% 0.03 264));
+}
+
+.usage-stat-label {
+  font-size: 12px;
+  color: var(--muted, #667085);
+  margin-bottom: 6px;
+}
+
+.usage-stat-value {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.usage-chart-card {
+  background: var(--panel, #fff);
+  border: 1px solid var(--border, #e4e7ec);
+  border-radius: var(--radius, 16px);
+  padding: 18px;
+  overflow: visible;
+}
+
+.usage-section-title {
+  margin: 0 0 14px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.usage-section-hint {
+  margin: -8px 0 14px;
+}
+
+.usage-bar-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  min-height: 160px;
+  padding-top: 112px;
+  overflow: visible;
+}
+
+.usage-bar-col {
+  flex: 1;
+  min-width: 28px;
+  max-width: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 160px;
+  gap: 6px;
+  position: relative;
+  cursor: default;
+  overflow: visible;
+}
+
+.usage-bar-col:hover .usage-bar-fill {
+  filter: brightness(1.08);
+}
+
+.usage-bar-tooltip {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 168px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #101828;
+  color: #f9fafb;
+  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.18);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.15s ease, visibility 0.15s ease;
+  z-index: 20;
+  white-space: nowrap;
+}
+
+.usage-bar-tooltip::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 6px solid transparent;
+  border-top-color: #101828;
+}
+
+/* Keep edge bar tooltips inside narrow containers (e.g. usage popup). */
+.usage-bar-col:first-child:not(:last-child) .usage-bar-tooltip {
+  left: 0;
+  transform: none;
+}
+
+.usage-bar-col:first-child:not(:last-child) .usage-bar-tooltip::after {
+  left: 14px;
+  transform: none;
+}
+
+.usage-bar-col:last-child:not(:first-child) .usage-bar-tooltip {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
+.usage-bar-col:last-child:not(:first-child) .usage-bar-tooltip::after {
+  left: auto;
+  right: 14px;
+  transform: none;
+}
+
+.usage-bar-col:hover .usage-bar-tooltip,
+.usage-bar-col:focus-within .usage-bar-tooltip {
+  opacity: 1;
+  visibility: visible;
+}
+
+.usage-bar-tooltip-date {
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 8px;
+  color: #fff;
+}
+
+.usage-bar-tooltip-stats {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.usage-bar-tooltip-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  font-size: 12px;
+}
+
+.usage-bar-tooltip-row dt {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.72);
+  font-weight: 500;
+}
+
+.usage-bar-tooltip-row dd {
+  margin: 0;
+  font-weight: 700;
+  color: #fff;
+}
+
+.usage-bar-tooltip-row.highlight dd {
+  color: #a5b4fc;
+}
+
+.usage-bar-fill {
+  width: 100%;
+  border-radius: 6px 6px 2px 2px;
+  background: linear-gradient(180deg, #688cff 0%, #4152b3 100%);
+  min-height: 4px;
+}
+
+.usage-bar-label {
+  font-size: 10px;
+  color: var(--muted, #667085);
+}
+
+.usage-table-wrap {
+  overflow-x: auto;
+}
+
+.usage-table-pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.usage-table-pagination-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.usage-page-btn {
+  border: 1px solid var(--border, #e4e7ec);
+  background: #fff;
+  color: #344054;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.usage-page-btn:hover:not(:disabled) {
+  background: #f9fafb;
+}
+
+.usage-page-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.usage-page-indicator {
+  font-size: 13px;
+  color: var(--muted, #667085);
+  min-width: 96px;
+  text-align: center;
+}
+
+.usage-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.usage-table th,
+.usage-table td {
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border, #e4e7ec);
+}
+
+.usage-table th {
+  color: var(--muted, #667085);
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.usage-dash-muted {
+  color: var(--muted, #667085);
+  font-size: 14px;
+}
+
+.usage-dash-error {
+  background: var(--danger-soft, #fef3f2);
+  color: var(--danger, #b42318);
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 14px;
+}
+
+/* App profile popup — light Intrabot surfaces */
+.usage-dash-app .usage-range-pills {
+  background: var(--ib-surface-muted, #f7f7f9);
+  border-color: var(--ib-border, #e4e7ec);
+}
+
+.usage-dash-app .usage-range-pill {
+  color: var(--ib-text-secondary, #475467);
+}
+
+.usage-dash-app .usage-range-pill.active {
+  background: #fff;
+  color: var(--ib-text, #172033);
+  box-shadow: 0 1px 2px oklch(20% 0.02 264 / 0.08);
+}
+
+.usage-dash-app .usage-stat,
+.usage-dash-app .usage-chart-card {
+  background: var(--ib-surface, #fff);
+  border-color: var(--ib-border, #e4e7ec);
+}
+
+.usage-dash-app .usage-stat.highlight {
+  background: var(--ib-accent-soft, oklch(94% 0.03 264));
+  border-color: oklch(85% 0.05 264);
+}
+
+.usage-dash-app .usage-stat-label,
+.usage-dash-app .usage-dash-range-label,
+.usage-dash-app .usage-dash-muted,
+.usage-dash-app .usage-bar-label {
+  color: var(--ib-text-muted, #667085);
+}
+
+.usage-dash-app .usage-stat-value,
+.usage-dash-app .usage-dash-title,
+.usage-dash-app .usage-section-title {
+  color: var(--ib-text, #172033);
+}
+
+.usage-dash-app .usage-table th {
+  color: var(--ib-text-muted, #667085);
+}
+
+.usage-dash-app .usage-table td {
+  border-bottom-color: var(--ib-border, #e4e7ec);
+  color: var(--ib-text, #172033);
+}
+
+.usage-dash-app .usage-page-btn {
+  background: var(--ib-surface, #fff);
+  border-color: var(--ib-border, #e4e7ec);
+  color: var(--ib-text-secondary, #344054);
+}
+
+.usage-dash-app .usage-page-btn:hover:not(:disabled) {
+  background: var(--ib-surface-muted, #f9fafb);
+}
+
+.usage-dash-app .usage-page-indicator {
+  color: var(--ib-text-muted, #667085);
+}

@@ -1,0 +1,41 @@
+{
+  "bar": {
+    "type": "bar",
+    "title": "Documents by resource_type (sample)",
+    "data": [
+      { "label": "Publication", "value": 42 },
+      { "label": "Poster", "value": 28 },
+      { "label": "Flyer", "value": 9 },
+      { "label": "Guideline", "value": 6 }
+    ],
+    "x_key": "label",
+    "y_key": "count",
+    "confidence": "parsed"
+  },
+  "pie": {
+    "type": "pie",
+    "title": "Query categories (sample)",
+    "data": [
+      { "label": "Literature Synthesis", "value": 2100 },
+      { "label": "Clinical Trial Match", "value": 1200 },
+      { "label": "PDF Report Gen", "value": 600 },
+      { "label": "CRM Account Sync", "value": 300 }
+    ],
+    "x_key": "label",
+    "y_key": "value",
+    "confidence": "extracted"
+  },
+  "line": {
+    "type": "line",
+    "title": "Active users by week (sample)",
+    "data": [
+      { "label": "Week 1", "value": 140 },
+      { "label": "Week 2", "value": 290 },
+      { "label": "Week 3", "value": 480 },
+      { "label": "Week 4", "value": 650 }
+    ],
+    "x_key": "label",
+    "y_key": "value",
+    "confidence": "extracted"
+  }
+}

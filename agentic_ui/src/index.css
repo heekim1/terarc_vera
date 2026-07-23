@@ -1,0 +1,357 @@
+@import "./theme.css";
+
+:root {
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+
+  color-scheme: light;
+  color: oklch(22% 0.015 264);
+  background-color: #f7f7f9;
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+a {
+  font-weight: 500;
+  color: #4152b3;
+  text-decoration: inherit;
+}
+
+.chat-message-content a.source-download-link {
+  color: #4152b3 !important;
+  text-decoration: none !important;
+}
+
+.chat-table-wrap {
+  display: block;
+  overflow: auto;
+  resize: horizontal;
+  margin: 0.75em 0;
+  min-width: min(100%, 220px);
+  max-width: 100%;
+  width: 100%;
+}
+
+.chat-table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88em;
+  line-height: 1.45;
+}
+
+.chat-table th,
+.chat-table td {
+  border: 1px solid oklch(91% 0.005 264);
+  padding: 0.45em 0.65em;
+  text-align: left;
+  vertical-align: top;
+}
+
+.chat-table th {
+  background: oklch(96% 0.008 264);
+  font-weight: 600;
+  color: oklch(22% 0.015 264);
+}
+
+.chat-table tbody tr:nth-child(even) {
+  background: oklch(98% 0.004 264);
+}
+
+.chat-table tbody tr:hover {
+  background: oklch(95% 0.015 264);
+}
+
+.chat-chart {
+  margin: 0.85em 0;
+  padding: 0.9em 0.95em 1em;
+  border: 1px solid oklch(91% 0.005 264);
+  border-radius: 12px;
+  background: #fff;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  box-shadow: 0 1px 2px oklch(20% 0.02 264 / 0.06);
+}
+
+.chat-message-content .chat-chart {
+  /* Fill assistant bubble content box edge-to-edge */
+  width: 100%;
+  max-width: 100%;
+}
+
+.chat-chart-title {
+  font-weight: 700;
+  font-size: 1.05em;
+  margin-bottom: 0.75em;
+  color: oklch(22% 0.015 264);
+  overflow-wrap: anywhere;
+}
+
+.chat-chart-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65em;
+  width: 100%;
+  min-width: 0;
+}
+
+.chat-chart-bar-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "label value"
+    "track track";
+  gap: 0.35em 0.65em;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.chat-chart-bar-label {
+  grid-area: label;
+  font-size: 0.92em;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  color: oklch(28% 0.015 264);
+}
+
+.chat-chart-bar-track {
+  grid-area: track;
+  height: 16px;
+  border-radius: 8px;
+  background: oklch(94% 0.008 264);
+  overflow: hidden;
+  width: 100%;
+  min-width: 0;
+}
+
+.chat-chart-bar-fill {
+  height: 100%;
+  border-radius: 8px;
+  min-width: 2px;
+}
+
+.chat-chart-bar-value {
+  grid-area: value;
+  font-size: 0.92em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+  color: oklch(22% 0.015 264);
+}
+
+.chat-chart-pie-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.chat-chart-pie-svg {
+  display: block;
+  width: min(280px, 72%);
+  max-width: 280px;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  flex: 0 0 auto;
+  margin: 0 auto;
+}
+
+.chat-chart-legend-pie {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.45rem 1rem;
+  width: 100%;
+  font-size: 0.88em;
+}
+
+.chat-chart-legend-pie li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  width: auto;
+  min-width: 0;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.chat-chart-legend-pie .chat-chart-swatch {
+  width: 10px;
+  height: 10px;
+  margin-top: 0;
+  border-radius: 2px;
+}
+
+.chat-chart-legend-pie .chat-chart-legend-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 11em;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.chat-chart-legend-pie .chat-chart-legend-value {
+  font-weight: 650;
+  opacity: 0.95;
+}
+
+@media (max-width: 480px) {
+  .chat-chart-pie-svg {
+    width: min(240px, 85%);
+    max-width: 240px;
+  }
+
+  .chat-chart-legend-pie {
+    justify-content: flex-start;
+    gap: 0.4rem 0.75rem;
+  }
+}
+
+.chat-chart-line-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.chat-chart-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+  font-size: 0.94em;
+  width: 100%;
+  min-width: 0;
+  color: oklch(28% 0.015 264);
+}
+
+.chat-chart-legend-line {
+  width: 100%;
+}
+
+.chat-chart-legend li {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  gap: 0.55em;
+  align-items: start;
+  line-height: 1.4;
+  width: 100%;
+  min-width: 0;
+}
+
+.chat-chart-swatch {
+  width: 12px;
+  height: 12px;
+  margin-top: 0.25em;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.chat-chart-legend-label {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: normal;
+  font-weight: 550;
+  color: oklch(22% 0.015 264);
+  min-width: 0;
+}
+
+.chat-chart-legend-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  white-space: nowrap;
+  color: oklch(35% 0.01 264);
+  text-align: right;
+}
+
+.chat-chart-line-svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 1;
+  min-width: 0;
+}
+
+.chat-chart-meta {
+  margin-top: 0.65em;
+  font-size: 0.85em;
+  opacity: 0.78;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 520px) {
+  .chat-chart-bar-row {
+    grid-template-columns: minmax(0, 34%) minmax(0, 1fr) auto;
+    grid-template-areas: "label track value";
+    gap: 0.65em;
+  }
+
+  .chat-chart-bar-label {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+}
+
+a:hover {
+  color: oklch(45% 0.17 264);
+}
+
+body {
+  margin: 0;
+  display: block;
+  min-width: 320px;
+  min-height: 100vh;
+  background-color: #f7f7f9;
+  color: oklch(22% 0.015 264);
+}
+
+#root {
+  width: 100%;
+  min-height: 100vh;
+}
+
+h1 {
+  font-size: 3.2em;
+  line-height: 1.1;
+}
+
+button {
+  border-radius: 8px;
+  border: 1px solid transparent;
+  padding: 0.6em 1.2em;
+  font-size: 1em;
+  font-weight: 500;
+  font-family: inherit;
+  background-color: #fff;
+  color: oklch(22% 0.015 264);
+  cursor: pointer;
+  transition: border-color 0.25s;
+}
+button:hover {
+  border-color: #4152b3;
+}
+button:focus,
+button:focus-visible {
+  outline: 2px solid oklch(52% 0.17 264 / 0.45);
+  outline-offset: 1px;
+}

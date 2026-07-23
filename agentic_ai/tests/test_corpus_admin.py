@@ -1,0 +1,149 @@
+"""Tests for corpus admin layout helpers."""
+
+from __future__ import annotations
+
+import tempfile
+from pathlib import Path
+
+import pytest
+
+from corpus_admin import (
+    create_category,
+    create_resource_type,
+    list_resources_layout,
+    save_uploads,
+    validate_new_resource_type_name,
+)
+from resources_layout import (
+    CLASSIFIER_JSON_NAME,
+    category_has_ingested_files,
+    corpus_input_needs_ingest,
+    discover_resources,
+    list_all_resource_types,
+    list_category_dirs,
+    list_pending_ingest_files,
+    pending_ingest_file_count,
+    validate_category_name,
+    validate_resource_type_name,
+)
+
+
+def test_validate_resource_type_name_pascal_case():
+    assert validate_resource_type_name("ClinicalReport") == "ClinicalReport"
+    with pytest.raises(ValueError):
+        validate_resource_type_name("lowercase")
+
+
+def test_validate_category_name():
+    assert validate_category_name("AACR-2025") == "AACR-2025"
+    assert validate_category_name("Test1-cata1") == "Test1-cata1"
+    with pytest.raises(ValueError):
+        validate_category_name("out")
+
+
+def test_create_type_and_category_on_disk():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "resources"
+        root.mkdir()
+        import os
+
+        os.environ["RESOURCES_ROOT"] = str(root)
+        try:
+            rt = create_resource_type("MyReports")
+            assert rt["resource_type"] == "MyReports"
+            cat = create_category("MyReports", "Batch-2026")
+            assert cat["category"] == "Batch-2026"
+            assert (root / "MyReports" / "Batch-2026" / "pdf").is_dir()
+            assert (root / "MyReports" / "Batch-2026" / "doc").is_dir()
+            layout = list_resources_layout()
+            types = [t["resource_type"] for t in layout["resource_types"]]
+            assert "MyReports" in types
+            assert list_all_resource_types(str(root))[-1] == "MyReports"
+            assert "Batch-2026" in list_category_dirs(str(root), "MyReports")
+        finally:
+            os.environ.pop("RESOURCES_ROOT", None)
+
+
+def test_validate_new_resource_type_rejects_duplicate():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "resources"
+        (root / "Test1").mkdir(parents=True)
+        import os
+
+        os.environ["RESOURCES_ROOT"] = str(root)
+        try:
+            with pytest.raises(ValueError, match="already exists"):
+                validate_new_resource_type_name("Test1")
+        finally:
+            os.environ.pop("RESOURCES_ROOT", None)
+
+
+@pytest.mark.asyncio
+async def test_save_uploads_allows_additional_files_on_ingested_category():
+    from unittest.mock import AsyncMock
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "resources"
+        rt = "Guideline"
+        cat = "Internal-only"
+        out_dir = root / rt / cat / "out" / "doc1"
+        out_dir.mkdir(parents=True)
+        (out_dir / CLASSIFIER_JSON_NAME).write_text("{}", encoding="utf-8")
+        pdf_dir = root / rt / cat / "pdf"
+        pdf_dir.mkdir(parents=True)
+
+        import os
+
+        os.environ["RESOURCES_ROOT"] = str(root)
+        try:
+            assert category_has_ingested_files(str(root), rt, cat)
+            upload = AsyncMock()
+            upload.filename = "extra.pdf"
+            upload.read = AsyncMock(return_value=b"%PDF-1.4 test")
+            result = await save_uploads(rt, cat, "pdf", [upload])
+            assert result["saved"] == ["extra.pdf"]
+            assert (pdf_dir / "extra.pdf").is_file()
+        finally:
+            os.environ.pop("RESOURCES_ROOT", None)
+
+
+def test_pending_ingest_detects_new_upload_in_ingested_category():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "resources"
+        rt = "Guideline"
+        cat = "Internal-only"
+        out_dir = root / rt / cat / "out" / "pdf" / "existing"
+        pdf_dir = root / rt / cat / "pdf"
+        pdf_dir.mkdir(parents=True)
+        (pdf_dir / "existing.pdf").write_bytes(b"%PDF-1.4 old")
+        out_dir.mkdir(parents=True)
+        (out_dir / CLASSIFIER_JSON_NAME).write_text("{}", encoding="utf-8")
+        (out_dir / "extracted_text.md").write_text("done", encoding="utf-8")
+        (pdf_dir / "new_upload.pdf").write_bytes(b"%PDF-1.4 new")
+
+        import os
+        import time
+
+        os.environ["RESOURCES_ROOT"] = str(root)
+        try:
+            # Classifier newer than already-ingested source; only the new upload is pending.
+            future = time.time() + 60
+            os.utime(out_dir / CLASSIFIER_JSON_NAME, (future, future))
+            os.utime(out_dir / "extracted_text.md", (future, future))
+            assert category_has_ingested_files(str(root), rt, cat)
+            assert pending_ingest_file_count(str(root)) == 1
+            pending = list_pending_ingest_files(str(root))
+            assert len(pending) == 1
+            assert pending[0]["filename"] == "new_upload.pdf"
+            assert pending[0]["resource_type"] == rt
+            assert pending[0]["category"] == cat
+
+            layout = list_resources_layout()
+            assert layout["pending_ingest_count"] == 1
+            rt_block = next(t for t in layout["resource_types"] if t["resource_type"] == rt)
+            cat_block = next(c for c in rt_block["categories"] if c["category"] == cat)
+            by_name = {f["name"]: f for f in cat_block["pdf_files"]}
+            assert by_name["new_upload.pdf"]["pending_ingest"] is True
+            assert by_name["existing.pdf"]["pending_ingest"] is False
+        finally:
+            os.environ.pop("RESOURCES_ROOT", None)

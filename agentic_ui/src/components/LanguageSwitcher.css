@@ -1,0 +1,56 @@
+.lang-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.lang-switcher-label {
+  font-size: 0.75rem;
+  color: oklch(45% 0.01 264);
+  white-space: nowrap;
+}
+
+.lang-switcher-select {
+  appearance: none;
+  border: 1px solid oklch(91% 0.005 264);
+  background-color: #fff;
+  color: oklch(22% 0.015 264);
+  border-radius: 8px;
+  padding: 0.35rem 1.6rem 0.35rem 0.55rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 12px) calc(50% - 2px), calc(100% - 8px) calc(50% - 2px);
+  background-size: 4px 4px, 4px 4px;
+  background-repeat: no-repeat;
+}
+
+.lang-switcher-select:focus {
+  outline: 2px solid oklch(52% 0.17 264 / 0.45);
+  outline-offset: 1px;
+}
+
+.lang-switcher--compact .lang-switcher-select {
+  padding-top: 0.28rem;
+  padding-bottom: 0.28rem;
+  font-size: 0.75rem;
+}
+
+/* Light surfaces (login / admin) — same as default now */
+.lang-switcher--light .lang-switcher-select {
+  border-color: #dadce0;
+  background-color: #fff;
+  color: #3c4043;
+}
+
+.lang-switcher--light .lang-switcher-label {
+  color: #666;
+  opacity: 1;
+}
+
+.admin-login-page .lang-switcher,
+.admin-topbar .lang-switcher {
+  margin-left: auto;
+}

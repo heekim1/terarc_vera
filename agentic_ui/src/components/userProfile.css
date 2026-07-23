@@ -1,0 +1,198 @@
+.user-profile-trigger {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.user-profile-trigger:hover,
+.user-profile-trigger.active {
+  border-color: oklch(88% 0.02 264);
+  box-shadow: 0 0 0 3px oklch(52% 0.17 264 / 0.18);
+}
+
+.user-profile-trigger:focus,
+.user-profile-trigger:focus-visible {
+  outline: none;
+  border-color: oklch(88% 0.02 264);
+  box-shadow: 0 0 0 3px oklch(52% 0.17 264 / 0.28);
+}
+
+.user-profile-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background-color: #4152b3;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 0.85rem;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+}
+
+.user-profile-menu {
+  position: fixed;
+  z-index: 2000;
+  padding: 8px;
+  border-radius: 12px;
+  border: 1px solid oklch(91% 0.005 264);
+  background: #fff;
+  box-shadow: 0 14px 34px oklch(20% 0.02 264 / 0.16);
+  box-sizing: border-box;
+}
+
+.user-profile-menu-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px 8px;
+  min-width: 0;
+}
+
+.user-profile-menu-name {
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: oklch(22% 0.015 264);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.user-profile-menu-email {
+  font-size: 0.75rem;
+  color: oklch(55% 0.01 264);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.user-profile-menu-divider {
+  height: 1px;
+  margin: 2px 0 4px;
+  background: oklch(91% 0.005 264);
+}
+
+.user-profile-menu-item {
+  all: unset;
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: oklch(22% 0.015 264);
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.user-profile-menu-item:hover,
+.user-profile-menu-item:focus,
+.user-profile-menu-item:focus-visible {
+  outline: none;
+  background: oklch(96% 0.008 264);
+}
+
+.user-profile-menu-item--danger {
+  color: oklch(50% 0.18 25);
+}
+
+.user-profile-menu-item--danger:hover,
+.user-profile-menu-item--danger:focus,
+.user-profile-menu-item--danger:focus-visible {
+  background: oklch(96% 0.02 25);
+}
+
+.user-profile-usage-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1999;
+  background: transparent;
+}
+
+.user-profile-usage-popup {
+  position: fixed;
+  z-index: 2000;
+  max-height: min(78vh, 720px);
+  overflow: auto;
+  padding: 16px 18px 18px;
+  border-radius: 14px;
+  border: 1px solid oklch(91% 0.005 264);
+  background: #fff;
+  box-shadow: 0 16px 48px oklch(20% 0.02 264 / 0.16);
+  box-sizing: border-box;
+}
+
+.user-profile-usage-popup-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.user-profile-usage-popup-title {
+  margin: 0;
+  color: oklch(22% 0.015 264);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.user-profile-usage-close {
+  border: none;
+  background: oklch(96% 0.008 264);
+  color: oklch(35% 0.01 264);
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.user-profile-usage-close:hover {
+  background: oklch(93% 0.01 264);
+}
+
+.user-profile-usage-popup .usage-dash-title {
+  display: none;
+}
+
+.user-profile-usage-popup .usage-stat-value {
+  font-size: 20px;
+}
+
+.user-profile-usage-popup .usage-bar-chart {
+  min-height: 120px;
+  padding-top: 112px;
+}
+
+.user-profile-usage-popup .usage-bar-col {
+  height: 120px;
+}
+
+.user-profile-usage-popup .usage-chart-card {
+  overflow: visible;
+}
+
+.user-profile-usage-popup .usage-table {
+  font-size: 12px;
+}
+
+.user-profile-usage-popup .usage-table th,
+.user-profile-usage-popup .usage-table td {
+  padding: 8px 10px;
+}
+
+.user-profile-usage-popup .usage-table-wrap {
+  overflow-x: auto;
+}
