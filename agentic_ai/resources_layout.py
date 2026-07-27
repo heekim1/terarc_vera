@@ -20,9 +20,11 @@ Examples: .publications_pdf_embedded_files.json, .posters_doc_embedded_files.jso
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
+import unicodedata
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
@@ -69,14 +71,12 @@ _MEDIA_EXTS_PDF = (".pdf",)
 _MEDIA_EXTS_IMAGE = (".png", ".jpg", ".jpeg", ".webp")
 _MEDIA_EXTS_DOC = (".docx",)
 
-_RESOURCE_TYPE_NAME_RE = re.compile(r"^[A-Z][A-Za-z0-9_-]{0,80}$")
 _RESERVED_RESOURCE_DIRS = frozenset({"out", "Catalog", "tmp", "temp"})
 
 _CATEGORY_RE = re.compile(
     r"^(?P<conf>[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*)[-_\s]+(?P<year>20\d{2})$",
     re.IGNORECASE,
 )
-_CATEGORY_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$")
 _CATEGORY_SKIP_DIRS = frozenset({"out", "pdf", "png", "doc"})
 
 CLASSIFIER_JSON_NAME = "classifier.json"
@@ -106,6 +106,46 @@ LEGACY_TRACKER_ALIASES = {
 }
 
 
+def _is_unicode_letter(ch: str) -> bool:
+    return unicodedata.category(ch).startswith("L")
+
+
+def _is_unicode_alnum(ch: str) -> bool:
+    cat = unicodedata.category(ch)
+    return cat.startswith("L") or cat.startswith("N")
+
+
+def _is_valid_resource_type_name(rt: str) -> bool:
+    """English PascalCase or Unicode letters (Hangul/CJK), plus digits/_/- after the first char."""
+    if not rt or len(rt) > 80:
+        return False
+    first = rt[0]
+    if not _is_unicode_letter(first):
+        return False
+    # English names stay PascalCase; Hangul/CJK have no case.
+    if "a" <= first <= "z":
+        return False
+    for ch in rt[1:]:
+        if ch in "_-" or _is_unicode_alnum(ch):
+            continue
+        return False
+    return True
+
+
+def _is_valid_category_name(cat: str) -> bool:
+    """Letters (any script) or digits, plus . _ - after the first char."""
+    if not cat or len(cat) > 121:
+        return False
+    first = cat[0]
+    if not _is_unicode_alnum(first):
+        return False
+    for ch in cat[1:]:
+        if ch in "._-" or _is_unicode_alnum(ch):
+            continue
+        return False
+    return True
+
+
 def media_tracker_bucket(media_format: str) -> str:
     """pdf | png | doc (images other than pdf map to png bucket)."""
     mf = (media_format or "").strip().lower()
@@ -122,10 +162,11 @@ def validate_resource_type_name(name: str, *, for_create: bool = False) -> str:
         raise ValueError("resource type name is required")
     if rt in _RESERVED_RESOURCE_DIRS or rt.lower() in {"pdf", "png", "doc", "out"}:
         raise ValueError(f"invalid resource type name: {rt}")
-    if not _RESOURCE_TYPE_NAME_RE.fullmatch(rt):
+    if not _is_valid_resource_type_name(rt):
         raise ValueError(
-            "resource type must be PascalCase, start with a capital letter, "
-            "and use only letters, digits, underscores, or hyphens (e.g. ClinicalReport)"
+            "resource type must start with a letter and use only letters, digits, "
+            "underscores, or hyphens (e.g. ClinicalReport, 임상보고서, 临床报告). "
+            "English names must start with a capital letter"
         )
     return rt
 
@@ -166,7 +207,13 @@ def tracker_basename_for_resource_type(resource_type: str, media_bucket: str) ->
     key = (resource_type.strip(), media_bucket)
     if key in TRACKER_BASENAMES:
         return TRACKER_BASENAMES[key]
-    slug = re.sub(r"[^a-z0-9]+", "", resource_type.strip().lower()) or "resource"
+    raw = resource_type.strip()
+    ascii_slug = re.sub(r"[^a-z0-9]+", "", raw.lower())
+    if ascii_slug:
+        slug = ascii_slug
+    else:
+        # Hangul/CJK-only names: stable hash so trackers don't all collapse to "resource"
+        slug = "rt" + hashlib.sha1(raw.encode("utf-8")).hexdigest()[:12]
     return f".{slug}_{media_bucket}_embedded_files.json"
 
 
@@ -922,10 +969,10 @@ def validate_category_name(name: str) -> str:
         raise ValueError("category name is required")
     if cat.startswith(".") or cat in _RESERVED_RESOURCE_DIRS or cat in _CATEGORY_SKIP_DIRS:
         raise ValueError(f"invalid category name: {cat}")
-    if not _CATEGORY_NAME_RE.fullmatch(cat):
+    if not _is_valid_category_name(cat):
         raise ValueError(
             "category must start with a letter or digit and use only letters, digits, "
-            "dots, underscores, or hyphens (e.g. AACR-2025 or Test1-cata1)"
+            "dots, underscores, or hyphens (e.g. AACR-2025, 학술대회-2025, 会议-2025)"
         )
     return cat
 

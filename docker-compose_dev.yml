@@ -26,11 +26,11 @@ services:
       RESOURCES_ROOT: /app/resources
     volumes:
       - ./agentic_ai:/app
-      - /Users/users/Desktop/terarc_vera_data/Auth:/app/Auth
-      - /Users/users/Desktop/terarc_vera_data/Catalog:/app/Catalog
-      - /Users/users/Desktop/terarc_vera_data/chroma_db:/app/chroma_db
-      - /Users/users/Desktop/terarc_vera_data/chat_rooms:/app/chat_rooms
-      - /Users/users/Desktop/terarc_vera_data/resources:/app/resources
+      - /Users/heeshinkim/Desktop/terarc/terarc_vera_data/Auth:/app/Auth
+      - /Users/heeshinkim/Desktop/terarc/terarc_vera_data/Catalog:/app/Catalog
+      - /Users/heeshinkim/Desktop/terarc/terarc_vera_data/chroma_db:/app/chroma_db
+      - /Users/heeshinkim/Desktop/terarc/terarc_vera_data/chat_rooms:/app/chat_rooms
+      - /Users/heeshinkim/Desktop/terarc/terarc_vera_data/resources:/app/resources
     restart: unless-stopped
 
   agentic-ui:

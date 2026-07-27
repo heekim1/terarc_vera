@@ -15,7 +15,9 @@ import { b2cLoginRequest, loginRequest, workTokenRequest } from "./msalConfig";
 import {
   getStoredUser,
   isSessionPresent,
+  SESSION_ENDED_EVENT,
   type AuthUser,
+  type SessionEndReason,
   type TokenPair,
 } from "./session";
 
@@ -56,6 +58,18 @@ export default function ApiAuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(() => getStoredUser());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onSessionEnded = (event: Event) => {
+      const reason = (event as CustomEvent<{ reason?: SessionEndReason }>).detail?.reason;
+      setUser(null);
+      if (reason === "replaced") {
+        setError("session_replaced");
+      }
+    };
+    window.addEventListener(SESSION_ENDED_EVENT, onSessionEnded);
+    return () => window.removeEventListener(SESSION_ENDED_EVENT, onSessionEnded);
+  }, []);
 
   const applyPair = useCallback((pair: TokenPair) => {
     setUser(pair.user);

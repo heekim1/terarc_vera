@@ -624,6 +624,7 @@ export default function IngestingPanel() {
                     {t("admin.addType")}
                   </button>
                 </div>
+                <p className="admin-subtitle">{t("admin.typeNameHint")}</p>
               </div>
             </>
           ) : (
@@ -805,6 +806,7 @@ export default function IngestingPanel() {
                     {t("admin.addCategory")}
                   </button>
                 </div>
+                <p className="admin-subtitle">{t("admin.categoryNameHint")}</p>
               </div>
             </>
           ) : (

@@ -27,6 +27,9 @@ from auth_store import (
     list_groups_for_user,
     record_usage,
     record_token_usage,
+    revoke_access_token,
+    revoke_all_user_access_tokens,
+    revoke_all_user_refresh_tokens,
     revoke_refresh_token,
     store_access_token,
     store_refresh_token,
@@ -132,6 +135,10 @@ def _token_pair(
     access_expires_minutes: Optional[int] = None,
     access_label: Optional[str] = None,
 ) -> Dict[str, Any]:
+    # One concurrent session per user: a new login/refresh replaces all prior tokens.
+    revoke_all_user_access_tokens(user.id)
+    revoke_all_user_refresh_tokens(user.id)
+
     access, _jti, access_exp = _issue_access_token(
         user,
         expires_minutes=access_expires_minutes,
@@ -321,10 +328,22 @@ def refresh_tokens(refresh: str) -> Dict[str, Any]:
     return _token_pair(user)
 
 
-def logout(refresh: str) -> None:
+def logout(refresh: str, access: Optional[str] = None) -> None:
     parts = (refresh or "").strip().split(".", 1)
     if len(parts) == 2:
         revoke_refresh_token(parts[0])
+    if access:
+        try:
+            payload = jwt.decode(
+                access,
+                _jwt_secret(),
+                algorithms=[JWT_ALG],
+                options={"require": ["sub"], "verify_exp": False},
+            )
+        except jwt.exceptions.PyJWTError:
+            return
+        if payload.get("type") == "access" and payload.get("jti"):
+            revoke_access_token(str(payload["jti"]))
 
 
 def decode_access_token(token: str) -> Dict[str, Any]:
@@ -339,7 +358,10 @@ def decode_access_token(token: str) -> Dict[str, Any]:
         raise HTTPException(status_code=401, detail="Invalid token type.")
     jti = payload.get("jti")
     if jti and not is_access_token_active(str(jti)):
-        raise HTTPException(status_code=401, detail="Access token revoked or expired.")
+        raise HTTPException(
+            status_code=401,
+            detail="Session ended. This account is signed in elsewhere or was logged out.",
+        )
     return payload
 
 

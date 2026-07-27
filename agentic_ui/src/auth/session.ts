@@ -15,6 +15,11 @@ export type TokenPair = {
   user: AuthUser;
 };
 
+export type SessionEndReason = "replaced" | "logout" | "expired";
+
+/** Fired when sessionStorage tokens are cleared (other tab login, refresh failure, logout). */
+export const SESSION_ENDED_EVENT = "predsciquery:session-ended";
+
 const ACCESS_KEY = "predsciquery.access";
 const REFRESH_KEY = "predsciquery.refresh";
 const USER_KEY = "predsciquery.user";
@@ -43,10 +48,14 @@ export function saveTokenPair(pair: TokenPair): void {
   sessionStorage.setItem(USER_KEY, JSON.stringify(pair.user));
 }
 
-export function clearSession(): void {
+export function clearSession(reason: SessionEndReason = "logout"): void {
+  const hadSession = Boolean(sessionStorage.getItem(ACCESS_KEY) || sessionStorage.getItem(REFRESH_KEY));
   sessionStorage.removeItem(ACCESS_KEY);
   sessionStorage.removeItem(REFRESH_KEY);
   sessionStorage.removeItem(USER_KEY);
+  if (hadSession && typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(SESSION_ENDED_EVENT, { detail: { reason } }));
+  }
 }
 
 export function isSessionPresent(): boolean {

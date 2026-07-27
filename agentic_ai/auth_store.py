@@ -593,9 +593,9 @@ def revoke_refresh_token(token_id: str) -> None:
         conn.commit()
 
 
-def revoke_all_user_refresh_tokens(user_id: str) -> None:
+def revoke_all_user_refresh_tokens(user_id: str) -> int:
     with _connect() as conn:
-        conn.execute(
+        cur = conn.execute(
             """
             UPDATE refresh_tokens SET revoked_at = ?
             WHERE user_id = ? AND revoked_at IS NULL
@@ -603,6 +603,7 @@ def revoke_all_user_refresh_tokens(user_id: str) -> None:
             (_utc_now_iso(), user_id),
         )
         conn.commit()
+        return cur.rowcount
 
 
 def record_usage(user_id: str, endpoint: str, method: str) -> None:

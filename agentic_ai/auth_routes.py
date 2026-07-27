@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from auth_service import (
     auth_enabled,
+    bearer_from_request,
     build_usage_dashboard,
     exchange_idp_token,
     log_request_usage,
@@ -75,8 +76,8 @@ async def auth_refresh(body: RefreshRequest) -> Dict[str, Any]:
 
 
 @router.post("/logout")
-async def auth_logout(body: LogoutRequest) -> Dict[str, str]:
-    logout(body.refresh)
+async def auth_logout(request: Request, body: LogoutRequest) -> Dict[str, str]:
+    logout(body.refresh, access=bearer_from_request(request))
     return {"status": "ok"}
 
 

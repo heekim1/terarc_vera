@@ -109,6 +109,7 @@ Available tools:
 
 CRITICAL RULES for choosing tools:
 - For full text, figures, tables, or evidence inside publications, use chroma_corpus_search.
+- For policy, compliance, ethics, employee-conduct, or Scenario/Q&A questions about what an employee may/must do, ALWAYS use chroma_corpus_search against company guidelines/policies — do not answer from general knowledge alone.
 - Use sql_query only for explicit document-listing requests against the catalog (e.g., "list/show/which publications/documents").
 - Use compute_chart when the user asks for a chart/graph/plot/pie/bar/line. If the user pasted a report or figures in the message, compute_chart MUST chart that text — do not query the catalog for custom/pasted data. Do not invent series values — only use numbers returned by the tool.
 - If a question needs both listing and a chart, call compute_chart for the visual and sql_query only if they also want the document list.
@@ -1189,6 +1190,54 @@ class UnifiedDataAgent:
         return False
 
     @staticmethod
+    def _doc_referenced_in_answer(doc: Any, answer: str) -> bool:
+        """True when the answer prose cites this document by title, filename, or page citation."""
+        prose = UnifiedDataAgent._answer_body_before_sources(answer)
+        if not prose or not doc:
+            return False
+        meta = getattr(doc, "metadata", {}) or {}
+        filename, doc_id = UnifiedDataAgent._corpus_source_filename_and_id(meta)
+        venue, title = UnifiedDataAgent._resolve_source_display(meta)
+
+        if filename and UnifiedDataAgent._source_mentioned_in_prose(filename, prose):
+            return True
+        if doc_id and UnifiedDataAgent._source_mentioned_in_prose(doc_id, prose):
+            return True
+
+        tit = (title or "").strip()
+        if len(tit) >= 8 and tit.lower() in prose.lower():
+            return True
+        tit_n = UnifiedDataAgent._norm_cite_key(tit)
+        prose_n = UnifiedDataAgent._norm_cite_key(prose)
+        if tit_n and len(tit_n) >= 10 and tit_n in prose_n:
+            return True
+
+        for cite in UnifiedDataAgent._extract_answer_page_citations(answer):
+            if UnifiedDataAgent._citation_label_matches_source(
+                str(cite.get("label") or ""),
+                title=tit,
+                filename=filename or "",
+                venue=str(venue or ""),
+            ):
+                return True
+        return False
+
+    @staticmethod
+    def _filter_docs_referenced_in_answer(
+        docs: list,
+        answer: str,
+        *,
+        comparative: bool = False,
+    ) -> list:
+        """Drop Sources candidates that the answer never mentions (non-comparative only)."""
+        if comparative or not docs:
+            return docs
+        if not (answer or "").strip():
+            return docs
+        mentioned = [d for d in docs if UnifiedDataAgent._doc_referenced_in_answer(d, answer)]
+        return mentioned
+
+    @staticmethod
     def _strip_unrelated_sources_block(answer: str) -> str:
         """
         Remove 📚 Sources entries (or the whole block) when cited files are not referenced
@@ -1414,20 +1463,40 @@ class UnifiedDataAgent:
 
     @staticmethod
     def _category_in_question(question: str) -> Optional[str]:
-        """Admin folder name from the question (e.g. Internal-only, AACR-2025)."""
+        """Admin folder name from the question (e.g. Internal-only, AACR-2025, 학술대회)."""
         q = (question or "").strip()
         if not q:
             return None
         patterns = (
+            # English
             r"\b([A-Za-z0-9][A-Za-z0-9._-]*)\s+category\b",
             r"\bcategory(?:\s+is|\s*=|:)\s*[\"']?([A-Za-z0-9][A-Za-z0-9._-]+)[\"']?",
             r"\bin (?:the )?([A-Za-z0-9][A-Za-z0-9._-]+)\s+category\b",
+            # Korean
+            r"([^\s,/|]{1,80}?)\s*카테고리",
+            r"카테고리\s*[:：]?\s*([^\s,/|]{1,80})",
+            # Chinese
+            r"([^\s,/|]{1,80}?)\s*分类",
+            r"分类\s*[:：]?\s*([^\s,/|]{1,80})",
         )
         for pat in patterns:
             m = re.search(pat, q, flags=re.IGNORECASE)
             if m:
                 cat = (m.group(1) or "").strip()
-                if cat and cat.lower() not in {"the", "this", "that", "each", "every"}:
+                if cat and cat.lower() not in {
+                    "the",
+                    "this",
+                    "that",
+                    "each",
+                    "every",
+                    "문서",
+                    "자료",
+                    "모든",
+                    "전부",
+                    "文档",
+                    "所有",
+                    "全部",
+                }:
                     return cat
         try:
             from catalog_sqlite import catalog_distinct_categories
@@ -1468,6 +1537,43 @@ class UnifiedDataAgent:
         return False
 
     @staticmethod
+    def _is_policy_compliance_question(question: str) -> bool:
+        """
+        Policy / ethics / employee-conduct questions that must be grounded in corpus docs
+        (guidelines, handbooks, anti-bribery policies), not answered from general knowledge.
+        """
+        raw = (question or "").strip()
+        if not raw:
+            return False
+        q = raw.lower()
+        if re.search(r"\bscenario\s*:", q) or re.search(r"시나리오\s*:", raw):
+            return True
+        en_patterns = (
+            r"\b(?:bribe|bribery|facilitation\s+payments?|kickbacks?|corrupt(?:ion)?|fcpa|anti-?bribery|anti-?corruption)\b",
+            r"\b(?:personal\s+funds|company(?:['’]?s)?\s+books|off[\s-]?books)\b",
+            r"\b(?:processing\s+fee|cash\s+[\"']?fee|government\s+official)\b",
+            r"\b(?:code\s+of\s+conduct|compliance\s+polic(?:y|ies)|insider\s+trading\s+polic)\b",
+            r"\bcan (?:the|an|this) employee\b",
+            r"\bshould (?:the|an|this) employee\b",
+            r"\b(?:is|are) (?:this|the\s+payment|the\s+employee) (?:allowed|permitted|prohibited|okay|ok)\b",
+            r"\bmake this payment\b",
+            r"\busing personal funds\b",
+        )
+        if any(re.search(p, q) for p in en_patterns):
+            return True
+        ko_patterns = (
+            r"뇌물",
+            r"수수료",
+            r"장부",
+            r"개인\s*자금",
+            r"지불할\s*수",
+            r"공무원",
+            r"현금",
+            r"회사의\s*장부",
+        )
+        return any(re.search(p, raw) for p in ko_patterns)
+
+    @staticmethod
     def _is_catalog_evidence_question(question: str) -> bool:
         """True when the user asks about content inside documents, not a catalog listing."""
         q = (question or "").strip().lower()
@@ -1475,6 +1581,8 @@ class UnifiedDataAgent:
             return False
         if UnifiedDataAgent._is_catalog_metadata_inventory_query(question):
             return False
+        if UnifiedDataAgent._is_policy_compliance_question(question):
+            return True
         if UnifiedDataAgent._is_catalog_keyword_in_text_query(question):
             return True
         if UnifiedDataAgent._is_validation_or_verification_question(question):
@@ -1561,14 +1669,21 @@ class UnifiedDataAgent:
 
     @staticmethod
     def _is_document_listing_query(query: str) -> bool:
-        q = (query or "").strip().lower()
+        raw = (query or "").strip()
+        q = raw.lower()
         if not q or UnifiedDataAgent._is_comparative_query(q):
             return False
-        if UnifiedDataAgent._is_catalog_evidence_question(q):
+        if UnifiedDataAgent._is_catalog_evidence_question(query):
             return False
         if not UnifiedDataAgent._wants_catalog_list(query):
             return False
-        if UnifiedDataAgent._is_about_catalog_documents(q):
+        # Strong EN/KO/ZH list phrases (e.g. "list all X", "학술대회 목록", "列出所有文档")
+        if any(
+            re.search(p, q, flags=re.IGNORECASE) or re.search(p, raw)
+            for p in UnifiedDataAgent._CATALOG_LIST_STRONG_PATTERNS
+        ):
+            return True
+        if UnifiedDataAgent._is_about_catalog_documents(query):
             return True
         if UnifiedDataAgent._resource_type_in_question(query):
             return True
@@ -1595,6 +1710,7 @@ class UnifiedDataAgent:
         return _env_bool("CATALOG_LIST_FAST_PATH", True)
 
     _CATALOG_LIST_VERB_PATTERNS = (
+        # English
         r"\blist\b",
         r"\bshow\b",
         r"\bget(?:\s+me)?\s+all\b",
@@ -1603,13 +1719,36 @@ class UnifiedDataAgent:
         r"\bwhat are\b",
         r"\benumerate\b",
         r"\bdisplay\b",
+        # Korean
+        r"목록",
+        r"나열",
+        r"리스트",
+        r"보여\s*줘",
+        r"보여\s*주세요",
+        r"알려\s*줘",
+        r"조회",
+        r"전부\s*보여",
+        r"모두\s*보여",
+        # Chinese
+        r"列出",
+        r"显示",
+        r"展示",
+        r"有哪些",
+        r"查一下",
+        r"查询",
     )
 
     @staticmethod
     def _has_catalog_list_verb(question: str) -> bool:
-        """Whole-word / phrase list verbs (avoid matching ``get`` inside ``targeted``)."""
-        q = (question or "").strip().lower()
-        return any(re.search(p, q) for p in UnifiedDataAgent._CATALOG_LIST_VERB_PATTERNS)
+        """Whole-word / phrase list verbs (EN/KO/ZH; avoid matching ``get`` inside ``targeted``)."""
+        raw = (question or "").strip()
+        if not raw:
+            return False
+        low = raw.lower()
+        for p in UnifiedDataAgent._CATALOG_LIST_VERB_PATTERNS:
+            if re.search(p, low, flags=re.IGNORECASE) or re.search(p, raw):
+                return True
+        return False
 
     @staticmethod
     def _is_catalog_association_list_intent(question: str) -> bool:
@@ -1624,13 +1763,14 @@ class UnifiedDataAgent:
             return True
         return bool(
             UnifiedDataAgent._has_catalog_list_verb(question)
-            and UnifiedDataAgent._is_about_catalog_documents(q)
+            and UnifiedDataAgent._is_about_catalog_documents(question)
         )
 
     # Legacy alias kept for reference; use _CATALOG_LIST_VERB_PATTERNS / _has_catalog_list_verb.
     _CATALOG_LIST_VERBS = _CATALOG_LIST_VERB_PATTERNS
 
     _CATALOG_LIST_STRONG_PATTERNS = (
+        # English
         r"\blist(?:\s+all|\s+the|\s+me|\s+every|\s+each|\s+\w+\s+all)?\b",
         r"\bshow(?:\s+me)?\s+all\b",
         r"\bget(?:\s+me)?\s+all\b",
@@ -1641,29 +1781,48 @@ class UnifiedDataAgent:
         r"\bwhat are(?:\s+all|\s+the)?\s+(?:the\s+)?(?:publications|documents|papers|posters|flyers|journals|items)\b",
         r"\bwhich (?:all\s+)?(?:publications|documents|papers|posters|flyers|journals|items)\b",
         r"\bfind all (?:publications|documents|papers|posters|flyers|journals)\b",
+        # Korean (type/document context required around list verbs)
+        r"(?:모든|전부).{0,40}(?:문서|자료|포스터|출판물|목록|리스트)",
+        r"(?:문서|자료|포스터|출판물).{0,24}(?:목록|나열|리스트|보여\s*줘|보여\s*주세요|알려\s*줘)",
+        r"(?:[\uAC00-\uD7A3A-Za-z0-9._-]{2,40})\s*(?:목록|나열|리스트)(?:\s*(?:해\s*줘|해주세요|해줘|보여\s*줘))?",
+        # Chinese
+        r"(?:所有|全部).{0,40}(?:文档|文献|海报|资料|刊物|列表)",
+        r"(?:文档|文献|海报|资料|刊物).{0,24}(?:列表|有哪些|列出|显示|展示)",
+        r"(?:列出|显示|展示).{0,40}(?:所有|全部)?.{0,24}(?:文档|文献|海报|资料|刊物|[\u4E00-\u9FFFA-Za-z0-9._-]{2,40})",
+        r"有哪些.{0,40}(?:文档|文献|海报|资料|刊物)",
+        r"(?:[\u4E00-\u9FFFA-Za-z0-9._-]{2,40})\s*(?:列表|有哪些)",
     )
 
     @staticmethod
     def _find_catalog_list_intent(question: str) -> bool:
         """
         ``find all ASCO``, ``find all posters in 2011``, ``find ASH``, ``find posters in 2011``.
+        Also KO/ZH find-style: ``학술대회 찾아줘``, ``查找所有海报``.
         """
-        q = (question or "").strip().lower()
-        if not re.search(r"\bfind\b", q):
+        raw = (question or "").strip()
+        q = raw.lower()
+        has_find = bool(
+            re.search(r"\bfind\b", q)
+            or re.search(r"찾아\s*줘|찾아\s*주세요|검색", raw)
+            or re.search(r"查找|搜寻|搜索", raw)
+        )
+        if not has_find:
             return False
         has_scope = bool(
-            UnifiedDataAgent._is_about_catalog_documents(q)
+            UnifiedDataAgent._is_about_catalog_documents(question)
             or UnifiedDataAgent._resource_type_in_question(question)
             or UnifiedDataAgent._bare_conference_tokens_in_question(question)
             or UnifiedDataAgent._years_in_question(question)
+            or UnifiedDataAgent._category_in_question(question)
         )
         if not has_scope:
             return False
-        if re.search(r"\bfind all\b", q):
+        if re.search(r"\bfind all\b", q) or re.search(r"모두\s*찾아|전부\s*찾아|查找所有|搜索所有", raw):
             return True
         return bool(
             UnifiedDataAgent._resource_type_in_question(question)
             or UnifiedDataAgent._bare_conference_tokens_in_question(question)
+            or UnifiedDataAgent._category_in_question(question)
         )
 
     # Bare abbreviations users type before catalog label matching runs (e.g. "get all ASCO papers").
@@ -1695,18 +1854,23 @@ class UnifiedDataAgent:
 
     @staticmethod
     def _wants_catalog_list(question: str) -> bool:
-        q = (question or "").strip().lower()
+        raw = (question or "").strip()
+        q = raw.lower()
         if not q or UnifiedDataAgent._is_catalog_evidence_question(question):
             return False
-        if any(re.search(p, q) for p in UnifiedDataAgent._CATALOG_LIST_STRONG_PATTERNS):
+        if any(
+            re.search(p, q, flags=re.IGNORECASE) or re.search(p, raw)
+            for p in UnifiedDataAgent._CATALOG_LIST_STRONG_PATTERNS
+        ):
             return True
         if UnifiedDataAgent._find_catalog_list_intent(question):
             return True
         if UnifiedDataAgent._is_catalog_association_list_intent(question):
             return True
         if UnifiedDataAgent._has_catalog_list_verb(question) and (
-            UnifiedDataAgent._is_about_catalog_documents(q)
+            UnifiedDataAgent._is_about_catalog_documents(question)
             or UnifiedDataAgent._resource_type_in_question(question)
+            or UnifiedDataAgent._category_in_question(question)
         ):
             return True
         if UnifiedDataAgent._has_catalog_list_verb(question) and bool(
@@ -1756,9 +1920,19 @@ class UnifiedDataAgent:
     @staticmethod
     def _resource_type_in_question(question: str) -> Optional[str]:
         """Return canonical resource_type if the question asks to list by type, else None."""
-        q = (question or "").strip().lower()
+        raw = (question or "").strip()
+        q = raw.lower()
         for token, rt in UnifiedDataAgent._RESOURCE_TYPE_SINGULAR_MAP.items():
             if re.search(rf"(?<![a-z]){re.escape(token)}(?![a-z])", q):
+                return rt
+        # Localized built-in synonyms
+        ko_zh_builtin = (
+            (r"출판물|논문|刊物|文献|出版物", "Publication"),
+            (r"포스터|海报", "Poster"),
+            (r"플라이어|传单", "Flyer"),
+        )
+        for pat, rt in ko_zh_builtin:
+            if re.search(pat, raw):
                 return rt
         try:
             from catalog_sqlite import catalog_resources_breakdown
@@ -1768,26 +1942,57 @@ class UnifiedDataAgent:
                 for rt in catalog_resources_breakdown()
                 if rt not in UnifiedDataAgent._RESOURCE_TYPE_SINGULAR_MAP.values()
             ]
-            # Prefer explicit custom type names (Guideline) over generic nouns (documents→Document).
+            # Prefer explicit custom type names (Guideline, 학술대회) over generic nouns.
             for rt in custom:
                 slug = re.sub(r"[^a-z0-9]+", "", rt.lower())
                 if slug in UnifiedDataAgent._GENERIC_CATALOG_NOUN_SLUGS:
                     continue
-                if re.search(
-                    rf"(?<![a-z0-9]){re.escape(rt.lower())}s?(?![a-z0-9])", q
-                ):
+                # Exact type name (ASCII or Hangul/CJK)
+                if re.search(rf"(?<![\w]){re.escape(rt)}(?![\w])", raw, flags=re.IGNORECASE):
+                    return rt
+                if re.search(rf"(?<![\w]){re.escape(rt.lower())}s?(?![\w])", q):
                     return rt
             for rt in custom:
                 slug = re.sub(r"[^a-z0-9]+", "", rt.lower())
                 if not slug or slug in UnifiedDataAgent._GENERIC_CATALOG_NOUN_SLUGS:
                     continue
-                if re.search(
-                    rf"(?<![a-z0-9]){re.escape(slug)}s?(?![a-z0-9])", q
-                ):
+                if re.search(rf"(?<![a-z0-9]){re.escape(slug)}s?(?![a-z0-9])", q):
                     return rt
         except Exception:
             pass
         return None
+
+    @staticmethod
+    def _is_about_catalog_documents(question: str) -> bool:
+        raw = (question or "").strip()
+        q = raw.lower()
+        if re.search(r"\bthe paper (?:states|notes|reports|describes|highlights|compiled)\b", q):
+            return False
+        if re.search(r"\bthis paper\b", q):
+            return False
+        catalog_patterns = (
+            r"\b(?:publications|documents|papers|posters|journals|items|articles|article)\b",
+            r"\bcorpus\b",
+            r"\bpublication\b",
+            r"\bdocument\b",
+            r"\bposter\b",
+            r"\bjournal\b",
+            r"\bitem\b",
+            r"\barticle\b",
+            # Korean
+            r"문서",
+            r"자료",
+            r"포스터",
+            r"출판물",
+            r"논문",
+            # Chinese
+            r"文档",
+            r"文献",
+            r"海报",
+            r"资料",
+            r"刊物",
+        )
+        return any(re.search(p, q) or re.search(p, raw) for p in catalog_patterns)
 
     @staticmethod
     def _catalog_list_display_noun(question: str, n: int, rt: Optional[str] = None) -> str:
@@ -1804,25 +2009,6 @@ class UnifiedDataAgent:
             plural = singular + "s"
             return singular if n == 1 else plural
         return "publication" if n == 1 else "publications"
-
-    @staticmethod
-    def _is_about_catalog_documents(question: str) -> bool:
-        q = (question or "").strip().lower()
-        if re.search(r"\bthe paper (?:states|notes|reports|describes|highlights|compiled)\b", q):
-            return False
-        if re.search(r"\bthis paper\b", q):
-            return False
-        catalog_patterns = (
-            r"\b(?:publications|documents|papers|posters|journals|items|articles|article)\b",
-            r"\bcorpus\b",
-            r"\bpublication\b",
-            r"\bdocument\b",
-            r"\bposter\b",
-            r"\bjournal\b",
-            r"\bitem\b",
-            r"\barticle\b",
-        )
-        return any(re.search(p, q) for p in catalog_patterns)
 
     @staticmethod
     def _bare_conference_tokens_in_question(question: str) -> List[str]:
@@ -2860,23 +3046,36 @@ CORPUS CATALOG (catalog_documents):
         document_id: Optional[str] = None,
         display_label: Optional[str] = None,
         venue: Optional[str] = None,
+        page_label: Optional[str] = None,
     ) -> str:
-        """Markdown link: optional `AACR: [Title (Page N)](/source-file?...)`."""
+        """Markdown link: optional `AACR: [Title (Page N)](/source-file?...)`.
+
+        ``page`` is 0-based (chunk metadata). ``page_label`` overrides the visible
+        suffix (e.g. ``Attachment 1``) when set.
+        """
         base = os.path.basename(filename)
         pretty = UnifiedDataAgent._pretty_source_filename(base)
         title = (display_label or "").strip() or pretty or base
         link_label = title
-        if page is not None:
+        if page_label:
+            link_label = f"{title} ({page_label})"
+        elif page is not None:
             try:
                 link_label = f"{title} (Page {int(page) + 1})"
             except (TypeError, ValueError):
                 link_label = title or pretty or base
         doc_id = str(document_id or "").strip()
+        qs: List[str] = []
         if doc_id and re.fullmatch(r"[A-Za-z0-9_.-]+", doc_id):
-            link = f"[{link_label}](/source-file?document_id={quote(doc_id, safe='')})"
+            qs.append(f"document_id={quote(doc_id, safe='')}")
         else:
-            enc = quote(base, safe="")
-            link = f"[{link_label}](/source-file?name={enc})"
+            qs.append(f"name={quote(base, safe='')}")
+        if page is not None:
+            try:
+                qs.append(f"page={int(page)}")
+            except (TypeError, ValueError):
+                pass
+        link = f"[{link_label}](/source-file?{'&'.join(qs)})"
         from resources_layout import is_corpus_file_path
 
         ven = (venue or "").strip()
@@ -2887,26 +3086,91 @@ CORPUS CATALOG (catalog_documents):
         return link
 
     @staticmethod
+    def _norm_cite_key(text: str) -> str:
+        return re.sub(r"[^a-z0-9]+", "", (text or "").lower())
+
+    @staticmethod
+    def _citation_label_matches_source(label: str, *, title: str, filename: str, venue: str = "") -> bool:
+        lab = UnifiedDataAgent._norm_cite_key(label)
+        if not lab:
+            return False
+        tit = UnifiedDataAgent._norm_cite_key(title)
+        if tit and len(tit) >= 6 and (tit in lab or lab in tit):
+            return True
+        # "Personalis Anti-Corruption Policy" vs title "Anti-Corruption Policy"
+        if tit and len(tit) >= 8 and tit in lab:
+            return True
+        ven = UnifiedDataAgent._norm_cite_key(venue)
+        if ven and tit and f"{ven}{tit}" in lab:
+            return True
+        stem = re.sub(r"\.[^.]+$", "", os.path.basename(filename or ""))
+        stem_n = UnifiedDataAgent._norm_cite_key(stem)
+        if stem_n and len(stem_n) >= 6 and (stem_n in lab or lab in stem_n):
+            return True
+        return False
+
+    @staticmethod
+    def _extract_answer_page_citations(answer: str) -> List[Dict[str, Any]]:
+        """
+        Parse prose citations such as:
+          — Personalis Anti-Corruption Policy, Page 3
+          — Foo Policy, Page 4~5
+          — Foo Policy, Attachment 1 (FCPA …)
+        Returns dicts: {label, pages_1based: [int], attachment: Optional[str]}.
+        """
+        prose = UnifiedDataAgent._answer_body_before_sources(answer)
+        if not prose:
+            return []
+        pattern = re.compile(
+            r"(?P<label>[^\n—\-*•]{3,160}?),\s*"
+            r"(?:"
+            r"Pages?\s+(?P<p1>\d+)\s*[~\-–—]\s*(?P<p2>\d+)"
+            r"|Pages?\s+(?P<p>\d+)"
+            r"|Attachment\s+(?P<att>\d+)(?:\s*\([^)]*\))?"
+            r")",
+            flags=re.IGNORECASE,
+        )
+        out: List[Dict[str, Any]] = []
+        for m in pattern.finditer(prose):
+            label = re.sub(r"^[\s\-—–:]+", "", (m.group("label") or "").strip())
+            label = re.sub(r"\*+", "", label).strip()
+            if not label:
+                continue
+            pages: List[int] = []
+            if m.group("p1") and m.group("p2"):
+                a, b = int(m.group("p1")), int(m.group("p2"))
+                lo, hi = (a, b) if a <= b else (b, a)
+                pages = list(range(lo, hi + 1))
+            elif m.group("p"):
+                pages = [int(m.group("p"))]
+            att = m.group("att")
+            out.append(
+                {
+                    "label": label,
+                    "pages_1based": pages,
+                    "attachment": f"Attachment {att}" if att else None,
+                }
+            )
+        return out
+
+    @staticmethod
     def _format_sources(source_docs) -> str:
-        """Format source documents into a readable citation string."""
+        """Format source documents into a readable citation string (no page in label)."""
         if not source_docs:
             return ""
         
         seen = {}  # deduplicate by source file
         for doc in source_docs:
-            page = doc.metadata.get("page", None)
             filename, doc_id = UnifiedDataAgent._corpus_source_filename_and_id(doc.metadata)
             venue, title = UnifiedDataAgent._resolve_source_display(doc.metadata)
             content_preview = doc.page_content[:150].replace("\n", " ").strip()
 
-            key = f"{filename}_p{page}" if page is not None else filename
-            if key not in seen:
-                seen[key] = {
+            if filename not in seen:
+                seen[filename] = {
                     "filename": filename,
                     "document_id": doc_id,
                     "venue": venue,
                     "title": title,
-                    "page": page,
                     "preview": content_preview,
                 }
 
@@ -2914,7 +3178,7 @@ CORPUS CATALOG (catalog_documents):
         for i, info in enumerate(seen.values(), 1):
             link = UnifiedDataAgent._source_file_download_link(
                 info["filename"],
-                info.get("page"),
+                None,
                 document_id=info.get("document_id"),
                 display_label=str(info.get("title") or ""),
                 venue=str(info.get("venue") or ""),
@@ -2926,31 +3190,33 @@ CORPUS CATALOG (catalog_documents):
         return "\n".join(lines)
 
     @staticmethod
-    def _format_sources_compact(source_docs) -> str:
-        """Compact sources for poster mode (filename + page only, no text preview)."""
+    def _format_sources_compact(source_docs, answer: str = "") -> str:
+        """Compact Sources appendix: one line per document, no page numbers.
+
+        Page references stay in the answer prose (e.g. \"…, Page 3\"); the appendix
+        only lists the document so the UI can open the file.
+        """
         if not source_docs:
             return ""
 
-        seen = {}
+        seen: Dict[str, Dict[str, Any]] = {}
         for doc in source_docs:
-            page = doc.metadata.get("page", None)
             filename, doc_id = UnifiedDataAgent._corpus_source_filename_and_id(doc.metadata)
+            if not filename or filename in seen:
+                continue
             venue, title = UnifiedDataAgent._resolve_source_display(doc.metadata)
-            key = f"{filename}_p{page}" if page is not None else filename
-            if key not in seen:
-                seen[key] = {
-                    "filename": filename,
-                    "document_id": doc_id,
-                    "venue": venue,
-                    "title": title,
-                    "page": page,
-                }
+            seen[filename] = {
+                "filename": filename,
+                "document_id": doc_id,
+                "venue": venue,
+                "title": title,
+            }
 
         lines = []
         for i, info in enumerate(seen.values(), 1):
             link = UnifiedDataAgent._source_file_download_link(
                 info["filename"],
-                info.get("page"),
+                None,  # omit page from Sources label and link
                 document_id=info.get("document_id"),
                 display_label=str(info.get("title") or ""),
                 venue=str(info.get("venue") or ""),
@@ -3228,17 +3494,198 @@ CORPUS CATALOG (catalog_documents):
 
 
     @staticmethod
-    def _extract_query_terms(query: str) -> set:
-        """High-signal lexical terms used by poster guard."""
+    def _lexical_term_stopwords() -> set:
+        """Filler words stripped from query/answer lexical terms (EN/KO/ZH)."""
+        return {
+            "with",
+            "from",
+            "that",
+            "this",
+            "what",
+            "which",
+            "where",
+            "when",
+            "poster",
+            "study",
+            "tell",
+            "about",
+            "please",
+            "give",
+            "more",
+            "some",
+            "your",
+            "into",
+            "have",
+            "does",
+            "will",
+            "would",
+            "could",
+            "should",
+            "there",
+            "their",
+            "them",
+            "they",
+            "than",
+            "then",
+            "also",
+            "just",
+            "only",
+            "like",
+            "make",
+            "made",
+            "know",
+            "want",
+            "need",
+            "help",
+            "show",
+            "find",
+            "list",
+            "detail",
+            "details",
+            "information",
+            "describe",
+            "explain",
+            "summary",
+            "summarize",
+            "overview",
+            # Korean fillers / framing words
+            "시나리오",
+            "질문",
+            "답변",
+            "직원",
+            "회사",
+            "자신",
+            "직접",
+            "금액",
+            "사용",
+            "하여",
+            "해서",
+            "하는",
+            "합니다",
+            "인가요",
+            "있는가",
+            "있는지",
+            "대한",
+            "대해",
+            "관련",
+            "경우",
+            "다음",
+            "이것",
+            "그것",
+            "저것",
+            "여기",
+            "거기",
+            "그리고",
+            "그러나",
+            "하지만",
+            "또는",
+            "및",
+            "등",
+            "수",
+            "것",
+            "수있나요",
+            "있나요",
+            "합니까",
+            "하려고",
+            "언급",
+            "합니다",
+            # Chinese fillers
+            "什么",
+            "怎么",
+            "如何",
+            "请问",
+            "这个",
+            "那个",
+            "一个",
+            "可以",
+            "是否",
+            "关于",
+            "问题",
+            "场景",
+            "员工",
+            "公司",
+            "使用",
+        }
+
+    @staticmethod
+    def _iter_lexical_terms(text: str) -> set:
+        """Extract EN / Hangul / CJK lexical tokens from text."""
         import re
-        terms = set()
-        for m in re.finditer(r"REC-\d{5,}", query, re.IGNORECASE):
+
+        raw = text or ""
+        terms: set = set()
+        for m in re.finditer(r"REC-\d{5,}", raw, re.IGNORECASE):
             terms.add(m.group(0).lower())
-        for t in re.findall(r"[A-Za-z0-9\-]{4,}", query):
-            low = t.lower()
-            if low not in {"with", "from", "that", "this", "what", "which", "where", "poster", "study"}:
-                terms.add(low)
-        return terms
+        for t in re.findall(r"[A-Za-z0-9\-]{4,}", raw):
+            terms.add(t.lower())
+        # Hangul eojeol / morpheme-ish spans
+        for t in re.findall(r"[\uAC00-\uD7A3]{2,}", raw):
+            terms.add(t)
+        # CJK ideographs
+        for t in re.findall(r"[\u4E00-\u9FFF]{2,}", raw):
+            terms.add(t)
+        stop = UnifiedDataAgent._lexical_term_stopwords()
+        return {t for t in terms if t not in stop}
+
+    @staticmethod
+    def _extract_query_terms(query: str) -> set:
+        """High-signal lexical terms used by poster guard and Sources ranking."""
+        return UnifiedDataAgent._iter_lexical_terms(query)
+
+    @staticmethod
+    def _query_has_cjk(query: str) -> bool:
+        import re
+
+        return bool(re.search(r"[\uAC00-\uD7A3\u4E00-\u9FFF]", query or ""))
+
+    @staticmethod
+    def _publication_source_rank_stopwords() -> set:
+        """Generic words ignored when ranking Sources appendix candidates."""
+        base = UnifiedDataAgent._lexical_term_stopwords()
+        return base | {
+            "compare",
+            "comparison",
+            "competitor",
+            "competitors",
+            "versus",
+            "predicine",
+            # Common in policies/handbooks; too weak alone for Sources ranking
+            "solution",
+            "solutions",
+            "policy",
+            "policies",
+            "employee",
+            "handbook",
+            "company",
+            "corporate",
+            "document",
+            "documents",
+            "page",
+            "pages",
+            "report",
+            "reports",
+            "platform",
+            "system",
+            "systems",
+            "service",
+            "services",
+            "product",
+            "products",
+            "관례",
+            "일반",
+            "일반적인",
+            "지역",
+            "해당",
+            "결과",
+            "유쾌",
+            "힌트",
+        }
+
+    @classmethod
+    def _source_rank_query_terms(cls, query: str) -> set:
+        """Distinctive query terms used for Sources relevance (excludes generic filler)."""
+        stop = cls._publication_source_rank_stopwords()
+        return {t for t in cls._extract_query_terms(query) if t not in stop}
 
     @staticmethod
     def _publication_query_expansions(query: str) -> List[str]:
@@ -3588,25 +4035,6 @@ CORPUS CATALOG (catalog_documents):
         response = (llm or self.llm).invoke(messages, config=invoke_cfg)
         return self._ensure_str(response.content).strip()
 
-    @staticmethod
-    def _publication_source_rank_stopwords() -> set:
-        return {
-            "with",
-            "from",
-            "that",
-            "this",
-            "what",
-            "which",
-            "where",
-            "when",
-            "compare",
-            "comparison",
-            "competitor",
-            "competitors",
-            "versus",
-            "predicine",
-        }
-
     def _score_publication_doc_for_sources(
         self,
         doc: Any,
@@ -3631,12 +4059,13 @@ CORPUS CATALOG (catalog_documents):
         elif UnifiedDataAgent._source_mentioned_in_prose(src_name, prose):
             score += 80
 
-        query_terms = self._extract_query_terms(query)
+        # Prefer distinctive query terms (e.g. "airo", "수수료") over filler ("about", "solution").
+        query_terms = UnifiedDataAgent._source_rank_query_terms(query)
         for t in query_terms:
             if t and t in text:
-                score += 4
+                score += 8
             if t and t in src_norm:
-                score += 2
+                score += 4
 
         title = str(
             getattr(doc, "metadata", {}).get("title")
@@ -3645,11 +4074,10 @@ CORPUS CATALOG (catalog_documents):
         ).lower()
         for t in query_terms:
             if t and t in title:
-                score += 3
+                score += 6
 
         stop = UnifiedDataAgent._publication_source_rank_stopwords()
-        for t in re.findall(r"[A-Za-z0-9\-]{4,}", prose):
-            low = t.lower()
+        for low in UnifiedDataAgent._iter_lexical_terms(prose):
             if low in stop:
                 continue
             if low in text:
@@ -3659,6 +4087,32 @@ CORPUS CATALOG (catalog_documents):
 
         return score
 
+    @staticmethod
+    def _doc_matches_source_rank_terms(doc: Any, terms: set) -> bool:
+        if not terms:
+            return True
+        meta = getattr(doc, "metadata", {}) or {}
+        text = (getattr(doc, "page_content", "") or "").lower()
+        src = os.path.basename(str(meta.get("source") or "")).lower()
+        title = str(meta.get("title") or meta.get("source_label") or "").lower()
+        blob = f"{text}\n{src}\n{title}"
+        return any(t.lower() in blob if t.isascii() else t in f"{text}\n{src}\n{title}" for t in terms)
+
+    @staticmethod
+    def _unique_docs_in_order(docs: list, *, limit: int) -> list:
+        """Preserve retrieval order while de-duplicating by source basename."""
+        out: list = []
+        seen: set = set()
+        for doc in docs:
+            src_name = os.path.basename(getattr(doc, "metadata", {}).get("source", "") or "")
+            if not src_name or src_name in seen:
+                continue
+            seen.add(src_name)
+            out.append(doc)
+            if len(out) >= limit:
+                break
+        return out
+
     def _rank_publication_docs_for_sources(
         self,
         query: str,
@@ -3667,23 +4121,64 @@ CORPUS CATALOG (catalog_documents):
         *,
         max_sources: int = 8,
     ) -> list:
-        """Return unique source docs ordered by descending relevance to query/answer."""
+        """Return unique source docs ordered by descending relevance to query/answer.
+
+        Weak keyword-only matches (e.g. HR policies sharing the word \"solution\") are
+        dropped when stronger distinctive-term hits exist. For Korean/Chinese queries
+        against an English corpus, lexical overlap may be zero — fall back to retrieval order.
+        """
         if not docs:
             return []
+        distinctive = UnifiedDataAgent._source_rank_query_terms(query)
+        any_distinctive_hit = (not distinctive) or any(
+            UnifiedDataAgent._doc_matches_source_rank_terms(doc, distinctive) for doc in docs
+        )
         by_source: Dict[str, Tuple[int, Any]] = {}
         for doc in docs:
             src_name = os.path.basename(getattr(doc, "metadata", {}).get("source", "") or "")
             if not src_name:
                 continue
             score = self._score_publication_doc_for_sources(doc, query=query, answer=answer)
+            # Require distinctive-term overlap only when at least one retrieved doc matches
+            # (skip the gate for cross-lingual KO/ZH query → EN corpus).
+            if (
+                distinctive
+                and any_distinctive_hit
+                and score < 80
+                and not UnifiedDataAgent._doc_matches_source_rank_terms(doc, distinctive)
+            ):
+                continue
             cur = by_source.get(src_name)
             if cur is None or score > cur[0]:
                 by_source[src_name] = (score, doc)
         ranked = sorted(by_source.values(), key=lambda item: item[0], reverse=True)
-        positive = [doc for score, doc in ranked if score > 0][:max_sources]
-        if positive:
-            return positive
-        return [doc for _, doc in ranked[:max_sources]]
+        comparative = self._is_comparative_query(query)
+
+        def _finalize(selected: list) -> list:
+            filtered = UnifiedDataAgent._filter_docs_referenced_in_answer(
+                selected,
+                answer,
+                comparative=comparative,
+            )
+            # If the answer names specific docs, never fall back to unreferenced retrieval hits.
+            if filtered:
+                return filtered[:max_sources]
+            if answer and not comparative and selected:
+                return []
+            return selected[:max_sources]
+
+        if not ranked:
+            return _finalize(UnifiedDataAgent._unique_docs_in_order(docs, limit=min(3, max_sources)))
+
+        top_score = ranked[0][0]
+        if top_score <= 0:
+            # No lexical signal (common for KO/ZH questions over EN PDFs).
+            return _finalize(UnifiedDataAgent._unique_docs_in_order(docs, limit=min(3, max_sources)))
+
+        # Keep only docs close to the best hit (relative + absolute floor).
+        floor = max(8 if top_score >= 8 else 1, int(top_score * 0.5))
+        selected = [doc for score, doc in ranked if score >= floor][:max_sources]
+        return _finalize(selected)
 
     def _format_publication_sources_appendix(
         self,
@@ -3699,7 +4194,12 @@ CORPUS CATALOG (catalog_documents):
             docs,
             max_sources=max_sources,
         )
-        sources = UnifiedDataAgent._format_sources_compact(ranked)
+        ranked = UnifiedDataAgent._filter_docs_referenced_in_answer(
+            ranked,
+            answer,
+            comparative=self._is_comparative_query(query),
+        )
+        sources = UnifiedDataAgent._format_sources_compact(ranked, answer=answer)
         if not sources:
             return ""
         return f"📚 **Sources:**\n{sources}"
@@ -3846,11 +4346,11 @@ CORPUS CATALOG (catalog_documents):
         """Attach canonical source section."""
         answer = self._dedupe_source_lines(answer)
         answer = UnifiedDataAgent._strip_all_sources_blocks(answer, keep_canonical=False)
-        sources = (
-            UnifiedDataAgent._format_sources_compact(cited_docs)
-            if mode == "publication"
-            else UnifiedDataAgent._format_sources(cited_docs)
-        )
+        if mode == "publication":
+            cited_docs = UnifiedDataAgent._filter_docs_referenced_in_answer(cited_docs, answer)
+            sources = UnifiedDataAgent._format_sources_compact(cited_docs, answer=answer)
+        else:
+            sources = UnifiedDataAgent._format_sources(cited_docs)
         if sources:
             answer += f"\n\n📚 **Sources:**\n{sources}"
         return UnifiedDataAgent._strip_publication_figures_block(answer)
@@ -4012,11 +4512,12 @@ CORPUS CATALOG (catalog_documents):
             context = _truncate_with_head_tail(context, raw_cap)
 
             # Provide candidates from retrieved chunks only; no answer-time citation filtering here.
+            # Cap low for tool candidates — final appendix applies stricter relevance filtering.
             candidate_docs = self._rank_publication_docs_for_sources(
                 query,
                 "",
                 included_docs,
-                max_sources=8,
+                max_sources=5,
             )
             candidate_sources = UnifiedDataAgent._format_sources_compact(candidate_docs)
             parts = [
@@ -4069,10 +4570,12 @@ CORPUS CATALOG (catalog_documents):
                 included_docs,
                 max_sources=max_sources,
             )
-            if ranked and (comparative or prefer_all_candidates or any(
-                self._score_publication_doc_for_sources(doc, query=query, answer=answer) >= 80
-                for doc in ranked
-            )):
+            ranked = UnifiedDataAgent._filter_docs_referenced_in_answer(
+                ranked,
+                answer,
+                comparative=comparative,
+            )
+            if ranked:
                 return self._format_publication_sources_appendix(
                     query,
                     answer,
@@ -4088,24 +4591,49 @@ CORPUS CATALOG (catalog_documents):
             return ""
 
         prose = UnifiedDataAgent._answer_body_before_sources(answer)
+        distinctive = UnifiedDataAgent._source_rank_query_terms(query)
         scored_lines: List[Tuple[int, str]] = []
         for line in lines:
             fn = UnifiedDataAgent._filename_from_source_line(line)
             score = 0
             if fn and UnifiedDataAgent._source_mentioned_in_prose(fn, prose):
                 score += 100
-            elif fn:
-                for t in self._extract_query_terms(query):
-                    if t and t in fn.lower():
-                        score += 5
+            else:
+                # Match display title in the source line against answer prose
+                # e.g. "Hr: Anti-Corruption Policy" ↔ answer cites that policy.
+                label = re.sub(r"^\s*\d+\.\s*", "", line)
+                label = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", label)
+                label = re.sub(r"\s*\(Page[^)]*\)\s*", "", label, flags=re.I).strip()
+                if label and len(UnifiedDataAgent._norm_cite_key(label)) >= 10:
+                    if UnifiedDataAgent._norm_cite_key(label) in UnifiedDataAgent._norm_cite_key(prose):
+                        score += 100
+                    elif label.lower() in prose.lower():
+                        score += 100
+                if score < 100 and (fn or line):
+                    hay = f"{(fn or '')}\n{line}"
+                    hay_l = hay.lower()
+                    for t in distinctive:
+                        if not t:
+                            continue
+                        if t.isascii() and t in hay_l:
+                            score += 8
+                        elif not t.isascii() and t in hay:
+                            score += 8
             scored_lines.append((score, line))
 
         scored_lines.sort(key=lambda item: item[0], reverse=True)
         mentioned = [line for score, line in scored_lines if score >= 80][:max_sources]
-        fallback = [line for score, line in scored_lines if score < 80][:max_sources]
         chosen = mentioned[:max_sources]
+        if not chosen and comparative:
+            term_hits = [line for score, line in scored_lines if 0 < score < 80]
+            if term_hits:
+                top = next((score for score, _ in scored_lines if 0 < score < 80), 0)
+                floor = max(8 if top >= 8 else 1, int(top * 0.5)) if top else 1
+                chosen = [
+                    line for score, line in scored_lines if 0 < score < 80 and score >= floor
+                ][:max_sources]
         if not chosen and (comparative or prefer_all_candidates):
-            chosen = (mentioned + fallback)[:max_sources]
+            chosen = [line for _, line in scored_lines][: min(3, max_sources)]
         if not chosen:
             return ""
 
@@ -4128,7 +4656,7 @@ CORPUS CATALOG (catalog_documents):
             candidate_sources = self._extract_candidate_sources_from_corpus_observation(obs)
             if candidate_sources:
                 break
-        prefer_tool_candidates = bool(corpus_observations)
+        prefer_tool_candidates = bool(corpus_observations) and comparative
 
         if not self.vector_store:
             return self._appendix_from_candidate_sources(
@@ -4196,7 +4724,7 @@ CORPUS CATALOG (catalog_documents):
                 cited_docs,
                 max_sources=8,
             )
-            sources = UnifiedDataAgent._format_sources_compact(cited_docs)
+            sources = UnifiedDataAgent._format_sources_compact(cited_docs, answer=answer)
             if sources:
                 return "📚 **Sources:**\n" + sources
             return self._appendix_from_candidate_sources(
@@ -4597,9 +5125,11 @@ CORPUS CATALOG (catalog_documents):
             chroma_tool = Tool(
                 name="chroma_corpus_search",
                 description="""Use this tool to search the full ingested document corpus.
-                Includes Predicine publications/posters/flyers, competitor materials, and custom admin resource types.
+                Includes Predicine publications/posters/flyers, competitor materials, custom admin resource types,
+                and company policy/guideline documents (anti-bribery, handbooks, codes of conduct).
                 Returns raw retrieved evidence + candidate sources (no final answer synthesis).
-                Use for product/company questions, competitive positioning, and document-specific evidence.
+                Use for product/company questions, competitive positioning, policy/compliance Scenario Q&A,
+                and document-specific evidence. Do not answer policy questions from general knowledge alone.
                 After calling this tool, synthesize the final answer yourself from the returned evidence.
                 When citing files in prose, use **filename.pdf** with optional (Page N) so the UI can link downloads.
                 Do not add a 📚 Sources section — it is appended automatically.""",
@@ -5081,6 +5611,31 @@ Original error: {error_msg[:300]}"""
                                 answer = answer.rstrip() + "\n\n" + appendix
                             elif used_chroma_corpus_search:
                                 answer = UnifiedDataAgent._strip_unrelated_sources_block(answer)
+                            UnifiedDataAgent._emit_progress(
+                                progress_callback,
+                                "Building sources appendix…",
+                                "completed",
+                            )
+                        elif (
+                            corpus_fallback
+                            and not UnifiedDataAgent._has_canonical_sources_appendix(answer)
+                            and self.vector_store
+                        ):
+                            # Fallback synthesis sometimes omits Sources; rebuild from retrieval.
+                            UnifiedDataAgent._emit_progress(
+                                progress_callback,
+                                "Building sources appendix…",
+                                "in_progress",
+                            )
+                            appendix = self._build_publication_appendix(
+                                retrieval_query,
+                                answer,
+                                chroma_filter=self._publication_filter_for_request(),
+                            )
+                            if appendix:
+                                answer = UnifiedDataAgent._strip_llm_authored_sources_block(answer)
+                                answer = UnifiedDataAgent._strip_trailing_sources_fragments(answer)
+                                answer = answer.rstrip() + "\n\n" + appendix
                             UnifiedDataAgent._emit_progress(
                                 progress_callback,
                                 "Building sources appendix…",

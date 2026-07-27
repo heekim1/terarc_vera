@@ -179,6 +179,11 @@ export default function ChatBox() {
   const [removingMessages, setRemovingMessages] = useState(false);
   const [resourcesOpen, setResourcesOpen] = useState(false);
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
+  const [resourcesHoverTip, setResourcesHoverTip] = useState<{
+    text: string;
+    top: number;
+    left: number;
+  } | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -229,6 +234,17 @@ export default function ChatBox() {
     loading && loadingPlanText.trim().toLowerCase() === "completed"
       ? t("chat.finishingUp")
       : translatePlanStep(loadingPlanText);
+
+  const showResourcesHoverTip = (el: HTMLElement, text: string) => {
+    const rect = el.getBoundingClientRect();
+    setResourcesHoverTip({
+      text,
+      top: Math.max(8, rect.top - 8),
+      left: Math.min(window.innerWidth - 12, rect.right),
+    });
+  };
+
+  const hideResourcesHoverTip = () => setResourcesHoverTip(null);
 
   useEffect(() => {
     setSelectMode(false);
@@ -378,6 +394,14 @@ export default function ChatBox() {
   useEffect(() => {
     if (!roomMenuId) setRoomExportOpen(false);
   }, [roomMenuId]);
+
+  useEffect(() => {
+    if (!resourcesOpen) setResourcesHoverTip(null);
+  }, [resourcesOpen]);
+
+  useEffect(() => {
+    if (viewMenuOpen) setResourcesHoverTip(null);
+  }, [viewMenuOpen]);
 
   useEffect(() => {
     if (!resourcesOpen && !viewMenuOpen) return;
@@ -780,18 +804,53 @@ export default function ChatBox() {
                 <div className="ib-resources-list">
                   {resourceTypeOrder.map((rt) => {
                     const summary = resourceCounts?.resource_types?.[rt];
+                    const typeTotal = summary?.total ?? 0;
                     const categories = summary?.categories ?? [];
                     const items = sortCategories(categories, "name", "asc");
+                    const typeExample = t("chat.listResourcesExampleType", { type: rt });
+                    const typeTooltip = t("chat.listResourcesHoverTip", { example: typeExample });
                     return (
                       <section key={rt} className="ib-resources-section">
-                        <h3 className="ib-resources-section__title">{rt}</h3>
+                        <h3
+                          className="ib-resources-section__title"
+                          aria-label={`${rt}, ${typeTotal} ${typeTotal === 1 ? t("chat.doc") : t("chat.docs")}. ${typeTooltip}`}
+                          onMouseEnter={(e) => showResourcesHoverTip(e.currentTarget, typeTooltip)}
+                          onMouseLeave={hideResourcesHoverTip}
+                          onFocus={(e) => showResourcesHoverTip(e.currentTarget, typeTooltip)}
+                          onBlur={hideResourcesHoverTip}
+                        >
+                          <span className="ib-resources-section__name">{rt}</span>
+                          <span className="ib-resources-section__count">
+                            {typeTotal} {typeTotal === 1 ? t("chat.doc") : t("chat.docs")}
+                          </span>
+                        </h3>
                         {items.length > 0 ? (
                           <ul className="ib-resources-section__items">
-                            {items.map((row) => (
-                              <li key={row.category} title={row.category}>
-                                {row.category}
-                              </li>
-                            ))}
+                            {items.map((row) => {
+                              const catExample = t("chat.listResourcesExampleCategory", {
+                                category: row.category,
+                              });
+                              const catTooltip = t("chat.listResourcesHoverTip", {
+                                example: catExample,
+                              });
+                              return (
+                                <li
+                                  key={row.category}
+                                  aria-label={`${row.category}, ${row.count} ${row.count === 1 ? t("chat.doc") : t("chat.docs")}. ${catTooltip}`}
+                                  onMouseEnter={(e) =>
+                                    showResourcesHoverTip(e.currentTarget, catTooltip)
+                                  }
+                                  onMouseLeave={hideResourcesHoverTip}
+                                  onFocus={(e) =>
+                                    showResourcesHoverTip(e.currentTarget, catTooltip)
+                                  }
+                                  onBlur={hideResourcesHoverTip}
+                                >
+                                  <span className="ib-resources-section__name">{row.category}</span>
+                                  <span className="ib-resources-section__count">{row.count}</span>
+                                </li>
+                              );
+                            })}
                           </ul>
                         ) : (
                           <p className="ib-resources-section__empty">{t("chat.noDocuments")}</p>
@@ -950,6 +1009,18 @@ export default function ChatBox() {
           document.body,
         )}
 
+      {resourcesHoverTip &&
+        createPortal(
+          <div
+            className="ib-resources-hover-tip"
+            role="tooltip"
+            style={{ top: resourcesHoverTip.top, left: resourcesHoverTip.left }}
+          >
+            {resourcesHoverTip.text}
+          </div>,
+          document.body,
+        )}
+
       <main style={styles.chatPane}>
         {activeRoom && (
           <>
@@ -965,13 +1036,27 @@ export default function ChatBox() {
                     onClick={() => {
                       setViewMenuOpen((v) => !v);
                       setResourcesOpen(false);
+                      hideResourcesHoverTip();
                     }}
+                    onMouseEnter={(e) => {
+                      if (!viewMenuOpen) {
+                        showResourcesHoverTip(e.currentTarget, t("chat.viewMenu"));
+                      }
+                    }}
+                    onMouseLeave={hideResourcesHoverTip}
                     aria-expanded={viewMenuOpen}
                     aria-haspopup="menu"
                     aria-label={t("chat.viewMenu")}
-                    title={t("chat.viewMenu")}
                   >
-                    ⋯
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+                      <path
+                        d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"
+                        stroke="currentColor"
+                        strokeWidth="1.7"
+                        strokeLinejoin="round"
+                      />
+                      <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.7" />
+                    </svg>
                   </button>
                   {viewMenuOpen && (
                     <div className="ib-view-menu-panel" role="menu">

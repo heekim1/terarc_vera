@@ -39,7 +39,10 @@ async function refreshAccessToken(): Promise<boolean> {
     body: JSON.stringify({ refresh }),
   });
   if (!res.ok) {
-    clearSession();
+    const detail = await readErrorDetail(res, "Session ended");
+    const replaced =
+      /signed in elsewhere|revoked|session ended/i.test(detail) || res.status === 401;
+    clearSession(replaced ? "replaced" : "expired");
     return false;
   }
   const pair = (await res.json()) as TokenPair;
@@ -124,18 +127,21 @@ export async function exchangeIdpToken(provider: "entra_work" | "entra_external"
 
 export async function logoutApi(): Promise<void> {
   const refresh = getStoredRefreshToken();
+  const access = getStoredAccessToken();
   if (refresh) {
     try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (access) headers.Authorization = `Bearer ${access}`;
       await fetch(`${API_BASE}/auth/logout`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ refresh }),
       });
     } catch {
       /* ignore */
     }
   }
-  clearSession();
+  clearSession("logout");
 }
 
 export function apiBase(): string {

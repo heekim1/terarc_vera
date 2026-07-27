@@ -48,11 +48,21 @@ class CategoryDeleteRequest(BaseModel):
 
 
 class ResourceTypeCreateRequest(BaseModel):
-    resource_type: str = Field(..., min_length=1, max_length=80, description="PascalCase e.g. ClinicalReport")
+    resource_type: str = Field(
+        ...,
+        min_length=1,
+        max_length=80,
+        description="e.g. ClinicalReport, 임상보고서, 临床报告",
+    )
 
 
 class ResourceTypeDeleteRequest(BaseModel):
-    resource_type: str = Field(..., min_length=1, max_length=80, description="PascalCase custom type only")
+    resource_type: str = Field(
+        ...,
+        min_length=1,
+        max_length=80,
+        description="Custom resource type name (English, Korean, or Chinese)",
+    )
 
 
 class CategoryLockRequest(BaseModel):

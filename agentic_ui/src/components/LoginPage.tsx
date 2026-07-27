@@ -61,7 +61,9 @@ export default function LoginPage() {
     }
   };
 
-  const err = localError || error;
+  const err =
+    localError ||
+    (error === "session_replaced" ? t("login.sessionReplaced") : error);
 
   const localForm = (
     <>

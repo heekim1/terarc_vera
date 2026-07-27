@@ -1,4 +1,5 @@
 import { apiBase } from "../auth/apiAuth";
+import { translateAdminApiError } from "../i18n";
 import {
   clearAdminSession,
   getAdminAccess,
@@ -70,9 +71,11 @@ export async function adminFetch(input: string, init: RequestInit = {}): Promise
 async function parseError(res: Response): Promise<string> {
   const err = await res.json().catch(() => ({ detail: res.statusText }));
   const d = err.detail;
-  if (typeof d === "string") return d;
-  if (Array.isArray(d)) return d.map((x) => x.msg || JSON.stringify(x)).join("; ");
-  return res.statusText;
+  let message: string;
+  if (typeof d === "string") message = d;
+  else if (Array.isArray(d)) message = d.map((x) => x.msg || JSON.stringify(x)).join("; ");
+  else message = res.statusText;
+  return translateAdminApiError(message);
 }
 
 export async function adminLogin(email: string, password: string): Promise<AdminTokenPair> {

@@ -34,11 +34,36 @@ def test_validate_resource_type_name_pascal_case():
         validate_resource_type_name("lowercase")
 
 
+def test_validate_resource_type_name_hangul_and_cjk():
+    assert validate_resource_type_name("임상보고서") == "임상보고서"
+    assert validate_resource_type_name("临床报告") == "临床报告"
+    assert validate_resource_type_name("임상_Report") == "임상_Report"
+    with pytest.raises(ValueError):
+        validate_resource_type_name("임상 보고서")  # spaces not allowed
+    with pytest.raises(ValueError):
+        validate_resource_type_name("123보고서")  # must start with a letter
+
+
 def test_validate_category_name():
     assert validate_category_name("AACR-2025") == "AACR-2025"
     assert validate_category_name("Test1-cata1") == "Test1-cata1"
+    assert validate_category_name("학술대회-2025") == "학술대회-2025"
+    assert validate_category_name("会议-2025") == "会议-2025"
     with pytest.raises(ValueError):
         validate_category_name("out")
+
+
+def test_tracker_basename_for_unicode_resource_type():
+    from resources_layout import tracker_basename_for_resource_type
+
+    a = tracker_basename_for_resource_type("임상보고서", "pdf")
+    b = tracker_basename_for_resource_type("临床报告", "pdf")
+    c = tracker_basename_for_resource_type("임상보고서", "pdf")
+    assert a.startswith(".rt") and a.endswith("_pdf_embedded_files.json")
+    assert b.startswith(".rt") and b.endswith("_pdf_embedded_files.json")
+    assert a != b
+    assert a == c
+    assert tracker_basename_for_resource_type("MyReports", "png") == ".myreports_png_embedded_files.json"
 
 
 def test_create_type_and_category_on_disk():

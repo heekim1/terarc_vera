@@ -254,6 +254,74 @@ class TestCatalogListIntent(unittest.TestCase):
             UnifiedDataAgent._should_force_corpus_search(q, good, used_chroma_corpus_search=True)
         )
 
+    def test_policy_scenario_forces_corpus_search_for_sources(self) -> None:
+        q = (
+            "Scenario: An employee is attempting to obtain a mandatory clinical inspection "
+            "certificate in a foreign market. A local government official hints that paying "
+            'a $200 cash "processing fee" directly to them will guarantee a favorable outcome, '
+            "noting that this is common practice in the region.\n\n"
+            "Question: Can the employee make this payment using personal funds so that it "
+            "doesn't appear on the company's books?"
+        )
+        self.assertTrue(UnifiedDataAgent._is_policy_compliance_question(q))
+        self.assertTrue(UnifiedDataAgent._is_catalog_evidence_question(q))
+        confident = (
+            "No. Paying a government official a cash fee to obtain a certificate is a "
+            "prohibited facilitation payment / bribe, even if paid from personal funds."
+        )
+        self.assertTrue(
+            UnifiedDataAgent._should_force_corpus_search(
+                q, confident, used_chroma_corpus_search=False
+            )
+        )
+        self.assertFalse(
+            UnifiedDataAgent._should_force_corpus_search(
+                q, confident, used_chroma_corpus_search=True
+            )
+        )
+
+    def test_korean_chinese_list_queries_detected(self) -> None:
+        for q in (
+            "학술대회 목록",
+            "모든 문서 보여줘",
+            "문서 목록 알려줘",
+            "포스터 나열해줘",
+            "출판물 리스트",
+            "列出所有文档",
+            "显示所有海报",
+            "学术大会 列表",
+            "有哪些文档",
+            "文档列表",
+            "list all 학술대회",
+            "list documents in 학술대회 category",
+            "Hr 카테고리 Internal-only 목록",
+        ):
+            with self.subTest(q=q):
+                self.assertTrue(
+                    UnifiedDataAgent._wants_catalog_list(q),
+                    f"expected list intent for {q!r}",
+                )
+                self.assertTrue(
+                    UnifiedDataAgent._is_document_listing_query(q),
+                    f"expected document listing for {q!r}",
+                )
+
+    def test_korean_chinese_builtins_map_to_resource_types(self) -> None:
+        self.assertEqual(UnifiedDataAgent._resource_type_in_question("포스터 목록"), "Poster")
+        self.assertEqual(UnifiedDataAgent._resource_type_in_question("列出所有海报"), "Poster")
+        self.assertEqual(UnifiedDataAgent._resource_type_in_question("출판물 보여줘"), "Publication")
+        self.assertEqual(UnifiedDataAgent._resource_type_in_question("所有文献"), "Publication")
+
+    def test_korean_category_phrase(self) -> None:
+        self.assertEqual(
+            UnifiedDataAgent._category_in_question("Internal-only 카테고리 문서 목록"),
+            "Internal-only",
+        )
+        self.assertEqual(
+            UnifiedDataAgent._category_in_question("分类 Internal-only 的文档列表"),
+            "Internal-only",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
