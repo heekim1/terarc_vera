@@ -38,15 +38,14 @@ COPY . /app
 
 RUN chmod +x entrypoint.sh
 
-# Create a group and user matching your host UID/GID
-RUN groupadd -g 3001 hskim && \
-    useradd -u 3001 -g hskim -m hskim
+# Create a group/user matching the host UID/GID (passed at build time).
+ARG UID=1000
+ARG GID=1000
+RUN groupadd -g ${GID} appuser && \
+    useradd -u ${UID} -g appuser -m appuser && \
+    chown -R appuser:appuser /app
 
-# Ensure the app directory is owned by the new user
-RUN chown -R hskim:hskim /app
-
-# Switch to the new user
-USER hskim
+USER appuser
 
 WORKDIR /app
 EXPOSE 8000

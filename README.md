@@ -1264,9 +1264,83 @@ npm run dev
 2. Ensure `agentic_ai/.env` has API keys and `JWT_SECRET_KEY`.
 3. Start:
 
+**Dev** (`docker-compose_dev.yml`):
+
 ```bash
 docker compose -f docker-compose_dev.yml up --build
 ```
 
 The dev compose file loads `agentic_ai/.env`, maps the API to **http://localhost:8001**, and the UI to **http://localhost:5173**.
+
+**Production** (`docker-compose.yml`):
+
+Create the shared Docker network once (also used by nginx if you run it on the same host):
+
+```bash
+docker network create vera-net
+```
+
+Build `agentic-ai` so the container user matches your host account (avoids permission issues on bind-mounted `terarc_vera_data/`):
+
+```bash
+# Defaults are UID/GID 1000; override with your host ids
+UID=$(id -u) GID=$(id -g) docker compose up --build
+```
+
+`agentic_ai/Dockerfile` accepts `UID` / `GID` build args; `docker-compose.yml` passes them through as `${UID:-1000}` / `${GID:-1000}`.
+
+### Reverse proxy and HTTPS
+
+An nginx container (separate compose project, e.g. `~/nginx/`) fronts both services on `vera-net`, routing `/` to `agentic-ui:5173` and `/api/` to `agentic-ai:8000`.
+
+**HTTPS is required, not optional.** MSAL (Microsoft sign-in) uses Web Crypto, which browsers only expose in a [secure context](https://developer.mozilla.org/en-US/docs/Web/Security/Secure_Contexts) — HTTPS or `localhost`. Served over plain HTTP, `window.crypto.subtle` is `undefined` and MSAL throws `crypto_nonexistent`. The UI degrades to email/password login in that case (`msalSupported` in `agentic_ui/src/auth/msalInstance.ts`), so it still renders, but Microsoft sign-in is unavailable.
+
+When no domain is available yet, run a **local CA** and issue a server cert from it. A bare self-signed cert must be re-trusted on every client each time it is replaced; with a CA, clients trust the CA once and server certs can be reissued freely. Chrome and Safari also reject leaf certs valid longer than **398 days**, so keep the server cert at 397.
+
+```bash
+mkdir -p ~/nginx/certs && cd ~/nginx/certs
+
+# 1. Local CA (10 years) — this is what clients install
+openssl req -x509 -nodes -newkey rsa:4096 -days 3650 -sha256 \
+  -keyout ca.key -out ca.crt \
+  -subj "/C=US/O=Terarc/CN=Terarc Vera Local CA" \
+  -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
+  -addext "keyUsage=critical,keyCertSign,cRLSign"
+
+# 2. Server cert (397 days) signed by that CA
+openssl req -nodes -newkey rsa:2048 -sha256 -keyout server.key -out server.csr \
+  -subj "/C=US/O=Terarc/CN=<PUBLIC_IP>"
+printf 'basicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=IP:<PUBLIC_IP>,DNS:<your-domain>,DNS:localhost\n' > server.ext
+openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial \
+  -out server.crt -days 397 -sha256 -extfile server.ext
+
+# 3. nginx expects the chain plus the key
+cat server.crt ca.crt > fullchain.pem
+cp server.key privkey.pem
+chmod 600 privkey.pem server.key ca.key
+```
+
+Mount `./certs:/etc/nginx/certs:ro` and publish `443:443` in the nginx compose file, then redirect port 80 to 443. The nginx config serves the CA at `/vera-ca.crt` over plain HTTP (exempt from the redirect) so clients can fetch it before they trust the site.
+
+**Install the CA on each client** — download `http://<PUBLIC_IP>/vera-ca.crt`, then:
+
+| Platform | Steps |
+|----------|-------|
+| **macOS** | Double-click the file → Keychain Access → **login** or **System** keychain → open the "Terarc Vera Local CA" entry → Trust → *When using this certificate: Always Trust*. Restart the browser. |
+| **Windows** | `certutil -addstore -f "ROOT" vera-ca.crt` in an **admin** prompt (or double-click → Install Certificate → Local Machine → *Trusted Root Certification Authorities*). |
+| **Linux** | `sudo cp vera-ca.crt /usr/local/share/ca-certificates/ && sudo update-ca-certificates` |
+| **Firefox** | Uses its own store: Settings → Privacy & Security → Certificates → View Certificates → Authorities → Import → check *Trust this CA to identify websites*. |
+
+Verify from the server without installing anything:
+
+```bash
+curl --cacert ~/nginx/certs/ca.crt https://<PUBLIC_IP>/api/health
+```
+
+Keep `ca.key` private — anyone holding it can issue certs your clients will trust. Replace this whole setup with a Let's Encrypt cert once DNS points at the host.
+
+Also required for Microsoft sign-in:
+
+- Open inbound **443** (and 80 for the redirect) in the cloud firewall / Azure NSG.
+- Register the exact origin (e.g. `https://<PUBLIC_IP>` or `https://vera.terarc.com`) as an **SPA redirect URI** in the Entra app registration. `msalConfig.ts` derives the redirect URI from `window.location.origin`, so every origin users visit must be registered.
 

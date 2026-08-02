@@ -4,6 +4,9 @@ services:
     build:
       context: ./agentic_ai
       dockerfile: ./Dockerfile
+      args:
+        UID: ${UID:-1000}
+        GID: ${GID:-1000}
     command: /app/entrypoint.sh
     ports:
       - "8000:8000"
@@ -17,16 +20,14 @@ services:
       INGEST_PDF_OCR_ZOOM: "3"
       RESOURCES_ROOT: /app/resources
     volumes:
-      - /home/hskim/terarc_vera_data/Auth:/app/Auth
-      - /home/hskim/terarc_vera_data/Catalog:/app/Catalog
-      - /home/hskim/terarc_vera_data/chroma_db:/app/chroma_db
-      - /home/hskim/terarc_vera_data/chat_rooms:/app/chat_rooms
-      - /home/hskim/terarc_vera_data/resources:/app/resources
+      - /home/azureuser/terarc_vera_data/Auth:/app/Auth
+      - /home/azureuser/terarc_vera_data/Catalog:/app/Catalog
+      - /home/azureuser/terarc_vera_data/chroma_db:/app/chroma_db
+      - /home/azureuser/terarc_vera_data/chat_rooms:/app/chat_rooms
+      - /home/azureuser/terarc_vera_data/resources:/app/resources
     restart: unless-stopped
-    extra_hosts:
-      - "gpu01-api.apps.predicine.net:192.168.200.88"
     networks:
-      - sciquery-net
+      - vera-net
 
   agentic-ui:
     platform: linux/amd64
@@ -37,8 +38,8 @@ services:
       - "5173:5173"
     restart: unless-stopped
     networks:
-      - sciquery-net
+      - vera-net
 
 networks:
-  sciquery-net:
+  vera-net:
     external: true
