@@ -114,9 +114,9 @@ def _source_tokens_for_parse() -> List[str]:
 
 
 def _stem_document_id(path: str) -> str:
-    stem = Path(path).stem
-    stem = re.sub(r"[^A-Za-z0-9._-]+", "_", stem).strip("._")
-    return stem or "poster"
+    from resources_layout import safe_document_id_from_name
+
+    return safe_document_id_from_name(path)
 
 
 def _norm_source_label(raw: str) -> str:

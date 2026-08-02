@@ -450,9 +450,16 @@ def venue_type_for(resource_type: str) -> str:
 
 
 def _stem_document_id(path: Path) -> str:
-    stem = path.stem
-    stem = re.sub(r"[^A-Za-z0-9._-]+", "_", stem).strip("._")
+    """Stable document_id from filename stem; keeps Hangul/CJK letters."""
+    stem = unicodedata.normalize("NFC", path.stem)
+    # Unicode letters/digits + ._- ; strip path-hostile / other punctuation.
+    stem = re.sub(r"[^\w.\-]+", "_", stem, flags=re.UNICODE).strip("._")
     return stem or "document"
+
+
+def safe_document_id_from_name(name: str) -> str:
+    """Public helper for pipeline/scanner: document_id from a path or basename."""
+    return _stem_document_id(Path(name))
 
 
 # Trailing version tag: FAQ_v1.0b, report_v2, spec_v1.0.1a

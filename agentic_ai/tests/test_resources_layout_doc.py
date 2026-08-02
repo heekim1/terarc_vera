@@ -50,6 +50,14 @@ def test_discover_resources_finds_docx_files():
         assert inp.out_dir == (cat / "out" / "doc" / "policy").resolve()
 
 
+def test_stem_document_id_keeps_hangul_and_cjk():
+    from resources_layout import safe_document_id_from_name
+
+    assert safe_document_id_from_name("1-01창세기.pdf") == "1-01창세기"
+    assert safe_document_id_from_name("1-02출애굽기.pdf") == "1-02출애굽기"
+    assert safe_document_id_from_name("临床报告.pdf") == "临床报告"
+
+
 def test_embedding_tracker_filename_for_doc_bucket():
     assert embedding_tracker_filename("Publication", "docx") == ".publications_doc_embedded_files.json"
     assert embedding_tracker_filename("Poster", "docx") == ".posters_doc_embedded_files.json"

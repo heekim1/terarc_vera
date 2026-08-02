@@ -13,7 +13,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from pdf_extract.config import AIExtractConfig
 from pdf_extract.ai_pipeline import run_ai_extraction
 from pdf_extract.flyer_ocr import rasterize_and_ocr_pdf_pages
-from resources_layout import CLASSIFIER_JSON_NAME
+from resources_layout import CLASSIFIER_JSON_NAME, safe_document_id_from_name
 
 POSTER_INDEX_VERSION = 1
 POSTER_PNG_INDEX_VERSION = 1
@@ -59,9 +59,7 @@ def _load_embedding_tracker(tracker_file: str) -> dict:
 
 
 def _safe_id(name: str) -> str:
-    stem = os.path.splitext(os.path.basename(name))[0]
-    stem = re.sub(r"[^A-Za-z0-9._-]+", "_", stem).strip("._")
-    return stem or "poster"
+    return safe_document_id_from_name(name)
 
 
 def _file_stamp(path: str) -> str:
