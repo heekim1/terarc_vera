@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import unicodedata
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -40,7 +41,9 @@ _MEDIA_BUCKETS = ("pdf", "png", "doc")
 _PDF_EXTS = frozenset({".pdf"})
 _PNG_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp"})
 _DOC_EXTS = frozenset({".docx"})
-_SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
+# Keep Unicode letters/digits (Hangul, CJK, …), underscore, dot, hyphen.
+# Strip path separators and other filesystem-hostile characters.
+_SAFE_FILENAME_RE = re.compile(r"[^\w.\-]+", flags=re.UNICODE)
 
 
 def validate_resource_type(resource_type: str) -> str:
@@ -74,7 +77,8 @@ def validate_media_bucket(bucket: str) -> str:
 
 
 def _safe_filename(name: str) -> str:
-    base = os.path.basename((name or "").strip())
+    # NFC so macOS NFD Hangul (e.g. ㄱ+ㅐ) matches Linux/NFC listings.
+    base = unicodedata.normalize("NFC", os.path.basename((name or "").strip()))
     if not base or base.startswith("."):
         raise ValueError("invalid upload filename")
     stem, ext = os.path.splitext(base)

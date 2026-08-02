@@ -620,6 +620,13 @@ export async function runIngestJob(embeddingProfile = "all"): Promise<IngestJobS
   return res.json();
 }
 
+export async function fetchActiveIngestJob(): Promise<IngestJobStatus | null> {
+  const res = await adminFetch(`${BASE}/admin/api/ingest/active-job`);
+  if (!res.ok) throw new Error(await parseError(res));
+  const data = (await res.json()) as { job: IngestJobStatus | null };
+  return data.job ?? null;
+}
+
 export type PurgeOrphansResult = {
   message: string;
   tracker_purged_documents: number;

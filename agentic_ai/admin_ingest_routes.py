@@ -30,7 +30,7 @@ from corpus_admin import (
     validate_resource_type,
 )
 from corpus_reload import ensure_corpus_fresh
-from ingest_job_store import read_job, write_job
+from ingest_job_store import find_active_job, read_job, write_job
 
 router = APIRouter(prefix="/admin/api/ingest", tags=["admin-ingest"])
 
@@ -297,6 +297,16 @@ async def ingest_run(
     body: IngestRunRequest,
     _admin: UserRow = Depends(_ingest_curator_dep),
 ) -> Dict[str, Any]:
+    active = find_active_job()
+    if active:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Ingest already in progress (job {active.get('id')}). "
+                "Wait for it to finish before starting another."
+            ),
+        )
+
     layout = list_resources_layout()
     pending = int(layout.get("pending_ingest_count") or 0)
     if pending <= 0:
@@ -316,6 +326,15 @@ async def ingest_run(
         raise HTTPException(status_code=500, detail=f"Failed to start ingest: {exc}") from exc
     data = read_job(job_id)
     return _job_public(data or {"id": job_id, "status": "queued"})
+
+
+@router.get("/active-job")
+async def ingest_active_job(
+    _admin: UserRow = Depends(_ingest_curator_dep),
+) -> Dict[str, Any]:
+    """Return the current queued/running ingest job, or {\"job\": null}."""
+    data = find_active_job()
+    return {"job": _job_public(data) if data else None}
 
 
 @router.get("/jobs/{job_id}")

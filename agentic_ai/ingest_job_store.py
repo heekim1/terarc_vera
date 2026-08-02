@@ -72,6 +72,54 @@ def read_job(job_id: str) -> Optional[Dict[str, Any]]:
         return None
 
 
+def _pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def find_active_job() -> Optional[Dict[str, Any]]:
+    """Return the newest queued/running job, or None.
+
+    Running jobs whose PID is dead are marked lost and skipped.
+    """
+    active: List[Dict[str, Any]] = []
+    for path in _store_dir().glob("*.json"):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        status = str(data.get("status") or "")
+        if status == "queued":
+            active.append(data)
+            continue
+        if status != "running":
+            continue
+        pid = int(data.get("pid") or 0)
+        if pid > 0 and not _pid_alive(pid):
+            write_job(
+                str(data.get("id") or path.stem),
+                status="lost",
+                message=(
+                    "Ingest process is no longer running. "
+                    "Check pending count and run ingest again if needed."
+                ),
+                finished_at=time.time(),
+            )
+            continue
+        active.append(data)
+    if not active:
+        return None
+    active.sort(key=lambda d: float(d.get("started_at") or 0), reverse=True)
+    return active[0]
+
+
 def mark_stale_running_jobs_lost() -> int:
     """On worker startup, mark orphaned running jobs as lost (prior worker died)."""
     n = 0
@@ -83,12 +131,8 @@ def mark_stale_running_jobs_lost() -> int:
         if str(data.get("status")) != "running":
             continue
         pid = int(data.get("pid") or 0)
-        if pid > 0:
-            try:
-                os.kill(pid, 0)
-                continue
-            except OSError:
-                pass
+        if _pid_alive(pid):
+            continue
         write_job(
             str(data.get("id") or path.stem),
             status="lost",

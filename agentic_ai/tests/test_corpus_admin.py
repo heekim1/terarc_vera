@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from corpus_admin import (
+    _safe_filename,
     create_category,
     create_resource_type,
     list_resources_layout,
@@ -32,6 +33,19 @@ def test_validate_resource_type_name_pascal_case():
     assert validate_resource_type_name("ClinicalReport") == "ClinicalReport"
     with pytest.raises(ValueError):
         validate_resource_type_name("lowercase")
+
+
+def test_safe_filename_keeps_hangul_and_cjk():
+    assert _safe_filename("2-27요한계시록.pdf") == "2-27요한계시록.pdf"
+    assert _safe_filename("2-26유다서.pdf") == "2-26유다서.pdf"
+    assert _safe_filename("临床报告-摘要.pdf") == "临床报告-摘要.pdf"
+    # macOS often sends NFD Hangul; normalize to NFC for stable names.
+    import unicodedata
+
+    nfd_name = unicodedata.normalize("NFD", "2-27요한계시록.pdf")
+    assert _safe_filename(nfd_name) == "2-27요한계시록.pdf"
+    assert _safe_filename("../../etc/passwd.pdf") == "passwd.pdf"
+    assert _safe_filename("report (final).pdf") == "report_final.pdf"
 
 
 def test_validate_resource_type_name_hangul_and_cjk():

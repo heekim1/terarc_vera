@@ -6,6 +6,7 @@ import {
   deleteIngestCategory,
   deleteIngestFile,
   deleteIngestResourceType,
+  fetchActiveIngestJob,
   fetchIngestJob,
   fetchIngestLayout,
   runIngestJob,
@@ -233,6 +234,26 @@ export default function IngestingPanel() {
   useEffect(() => {
     void loadLayout();
   }, [loadLayout]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const active = await fetchActiveIngestJob();
+        if (cancelled || !active) return;
+        if (active.status === "queued" || active.status === "running") {
+          setIngestRunning(true);
+          setJobId(active.id);
+          setSuccess(active.message || t("admin.ingestStarted"));
+        }
+      } catch {
+        // Older backends may lack /active-job; ignore.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [t]);
 
   const typeBlock = layout?.resource_types.find((t) => t.resource_type === selectedType);
   const categories = typeBlock?.categories ?? [];
@@ -480,7 +501,23 @@ export default function IngestingPanel() {
       setJobId(job.id);
       setSuccess(t("admin.ingestStarted"));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to start ingest");
+      const msg = e instanceof Error ? e.message : "Failed to start ingest";
+      // If another session already started ingest, attach to that job.
+      if (/already in progress/i.test(msg)) {
+        try {
+          const active = await fetchActiveIngestJob();
+          if (active && (active.status === "queued" || active.status === "running")) {
+            setIngestRunning(true);
+            setJobId(active.id);
+            setSuccess(active.message || t("admin.ingestStarted"));
+            setError(null);
+            return;
+          }
+        } catch {
+          /* fall through */
+        }
+      }
+      setError(msg);
     }
   };
 
