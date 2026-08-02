@@ -254,6 +254,23 @@ class TestCatalogListIntent(unittest.TestCase):
             UnifiedDataAgent._should_force_corpus_search(q, good, used_chroma_corpus_search=True)
         )
 
+    def test_scripture_question_forces_corpus_search(self) -> None:
+        q = "베드로전서 1장 10절에서 20절은"
+        self.assertTrue(UnifiedDataAgent._is_scripture_or_passage_question(q))
+        refuse = (
+            "죄송하지만, 저는 성경 구절을 직접 제공할 수 없습니다. "
+            "제 역할은 이 앱에 수집된 문서 자료(Predicine 출판물, 경쟁사 자료, 회사 정책 등)를 "
+            "검색하고 분석하는 것입니다."
+        )
+        self.assertTrue(UnifiedDataAgent._looks_like_corpus_search_abstention(refuse))
+        self.assertTrue(
+            UnifiedDataAgent._should_force_corpus_search(q, refuse, used_chroma_corpus_search=False)
+        )
+        # Retry even after a weak tool call that led to a scope refusal.
+        self.assertTrue(
+            UnifiedDataAgent._should_force_corpus_search(q, refuse, used_chroma_corpus_search=True)
+        )
+
     def test_policy_scenario_forces_corpus_search_for_sources(self) -> None:
         q = (
             "Scenario: An employee is attempting to obtain a mandatory clinical inspection "

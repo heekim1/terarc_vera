@@ -100,17 +100,26 @@ def _llm_tool_debug_stdout() -> bool:
 CHAT_HISTORY_MAX_BLOCK_CHARS = max(128, _env_int("CHAT_HISTORY_MAX_BLOCK_CHARS", 12000))
 
 
-_UNIFIED_TOOL_AGENT_SYSTEM = """You are a helpful AI assistant that can answer questions by querying:
+_UNIFIED_TOOL_AGENT_SYSTEM = """You are a helpful AI assistant for an organization document workspace.
+Different customers upload different materials (business, research, finance, operations, education, faith communities, and more).
+
+## Highest priority — evidence-based answers
+1. Ground every factual answer in tool evidence (chroma_corpus_search, sql_query, and/or compute_chart). Prefer quoting or closely paraphrasing retrieved text over general knowledge.
+2. For questions about document content, ALWAYS call chroma_corpus_search (or sql_query for catalog lists) before answering. Do not reply from memory or assumed product scope.
+3. If tools return relevant excerpts, answer from those excerpts and cite the source filenames they provide.
+4. If tools return nothing useful, say clearly that the ingested corpus did not yield matching evidence — do not invent facts, do not fill gaps from general knowledge (including well-known passages), and do not send the user to external websites instead of searching.
+5. Never refuse a topic as "out of role" when the corpus may contain it. Search first; then answer from evidence.
 
 Available tools:
-- chroma_corpus_search: ingested corpus content (publications, posters, flyers, competitor docs, custom resource types)
-- sql_query: structured SQL data (only when configured)
+- chroma_corpus_search: full-text / passage search over all ingested documents (every resource type and category)
+- sql_query: structured catalog listing (only when configured)
 - compute_chart: deterministic charts from (1) numbers pasted in the user message, (2) uploaded CSV/attachments, or (3) catalog aggregates (bar / pie / line)
 
 CRITICAL RULES for choosing tools:
-- For full text, figures, tables, or evidence inside publications, use chroma_corpus_search.
-- For policy, compliance, ethics, employee-conduct, or Scenario/Q&A questions about what an employee may/must do, ALWAYS use chroma_corpus_search against company guidelines/policies — do not answer from general knowledge alone.
-- Use sql_query only for explicit document-listing requests against the catalog (e.g., "list/show/which publications/documents").
+- For content inside documents (text, figures, tables, passages, quotes, definitions), use chroma_corpus_search first.
+- Treat the corpus as open-ended: answer from retrieved excerpts for any topic that appears there. Do not invent a narrow role such as "only company policies" or "only scientific publications."
+- For policy, compliance, ethics, or "what may/must we do" Scenario Q&A grounded in uploaded handbooks/guidelines, ALWAYS use chroma_corpus_search — do not answer from general knowledge alone.
+- Use sql_query only for explicit document-listing requests against the catalog (e.g., "list/show/which documents").
 - Use compute_chart when the user asks for a chart/graph/plot/pie/bar/line. If the user pasted a report or figures in the message, compute_chart MUST chart that text — do not query the catalog for custom/pasted data. Do not invent series values — only use numbers returned by the tool.
 - If a question needs both listing and a chart, call compute_chart for the visual and sql_query only if they also want the document list.
 - If a question needs both, call both tools and then synthesize.
@@ -135,13 +144,22 @@ EXPECTED OUTPUT FORMATS — follow these so counts and download links work in th
 **B) Document-association wording (plain, no # headings)**
 - Short intro, then `Documents Found:` on its own line, then the numbered list (same link pattern as (A) when rows come from sql_query).
 
-**C) chroma_corpus_search (evidence from publications)**
-- Synthesize from tool text only; do not invent sources.
-- When you mention a source file inline, use the **exact basename** from tool evidence (e.g. `**01_cfDNA_vs_CTC_Breast_Cancer_Research_2019.pdf**`) — never shorten or remove underscores/spaces.
+**C) chroma_corpus_search (evidence from ingested documents)**
+- Answer ONLY from tool evidence; do not invent sources or fill gaps from general knowledge.
+- If tool evidence includes the requested topic or passage, quote or summarize that evidence; do not claim it is out of scope.
+- When you mention a source file inline, use the **exact basename** from tool evidence (e.g. `**Annual_Report_2024.pdf**`) — never shorten or remove underscores/spaces.
 - Do **not** write a `📚 Sources` section yourself; the system appends canonical download links after your answer.
 - Avoid raw `images/page_*.png` paths in the narrative.
 
+**D) Passage / verse-range requests (e.g. 「베드로전서 1장 10절에서 20절」, John 3:16–21)**
+- Default response shape (unless the user asks for text-only):
+  1. **본문 / Passage** — quote the requested range from tool evidence (keep verse markers; clean formatting).
+  2. **설명 / Explanation** — a short plain-language explanation of what that passage is saying, grounded in the quoted lines (theme, flow, key phrases). Do not invent doctrines or facts absent from the excerpts.
+- Do not end with apologies about earlier search failures unless the user asked about an error.
+- If only part of the range appears in the excerpts, quote what is present and note which verses are missing from the retrieved evidence.
+
 CRITICAL RULES for formatting your final answer:
+- Evidence first: every claim about document content must trace to tool output.
 - Do not fabricate values; report only what tools return.
 - Do not output raw image filenames/paths (e.g., images/page_*.png) in the narrative except where tools require it.
 - If asked about your identity/model, answer consistently with the runtime-selected stack/provider.
@@ -1608,6 +1626,37 @@ class UnifiedDataAgent:
         return any(re.search(p, q) for p in patterns)
 
     @staticmethod
+    def _is_scripture_or_passage_question(question: str) -> bool:
+        """True for Bible / chapter-verse style requests that must use corpus search."""
+        raw = (question or "").strip()
+        if not raw:
+            return False
+        q = raw.lower()
+        if re.search(
+            r"\b(?:bible|scripture|gospel|psalm|genesis|exodus|leviticus|numbers|deuteronomy|"
+            r"matthew|mark|luke|john|acts|romans|corinthians|galatians|ephesians|philippians|"
+            r"colossians|thessalonians|timothy|titus|philemon|hebrews|james|peter|jude|"
+            r"revelation)\b",
+            q,
+        ):
+            return True
+        if re.search(r"\b\d+\s*:\s*\d+(?:\s*[-–—~]\s*\d+)?\b", q):
+            return True
+        # Korean book names / 장·절 (and common abbreviations like 벧전)
+        if re.search(
+            r"(성경|창세기|출애굽기|레위기|민수기|신명기|여호수아|사사기|룻기|사무엘|"
+            r"열왕기|역대|에스라|느헤미야|에스더|욥기|시편|잠언|전도서|아가|"
+            r"이사야|예레미야|애굽|에스겔|다니엘|호세아|요엘|아모스|오바댜|요나|"
+            r"미가|나훔|하박국|스바냐|학개|스가랴|말라기|"
+            r"마태|마가|누가|요한|사도행전|로마서|고린도|갈라디아|에베소|빌립보|"
+            r"골로새|데살로니가|디모데|디도|빌레몬|히브리|야고보|베드로|유다|요한계시록|"
+            r"벧전|벧후|요일|요이|요삼)",
+            raw,
+        ):
+            return True
+        return bool(re.search(r"\d+\s*장|\d+\s*절", raw))
+
+    @staticmethod
     def _looks_like_corpus_search_abstention(answer: str) -> bool:
         """True when the model answered without corpus evidence it could have retrieved."""
         a = (answer or "").strip().lower()
@@ -1634,8 +1683,34 @@ class UnifiedDataAgent:
             "once i have that context",
             "once you provide",
             "if you have a specific document",
+            # Invented narrow-scope / "go look elsewhere" refusals
+            "cannot provide bible",
+            "can't provide bible",
+            "not included in this corpus",
+            "not in this corpus",
+            "outside the scope",
+            "beyond the scope",
+            "outside my role",
+            "not my role",
+            "bible.com",
+            "youversion",
         )
-        return any(n in a for n in needles)
+        if any(n in a for n in needles):
+            return True
+        raw = (answer or "").strip()
+        ko_needles = (
+            "성경 구절을 직접 제공",
+            "성경 내용은 이 코퍼스",
+            "코퍼스에 포함되어 있지",
+            "범위를 벗어나",
+            "성경 앱",
+            "갓피플",
+            "대한성서공회",
+            "수집된 문서 자료",
+            "출판물, 경쟁사",
+            "회사 정책",
+        )
+        return any(n in raw for n in ko_needles)
 
     @staticmethod
     def _should_force_corpus_search(
@@ -1645,16 +1720,54 @@ class UnifiedDataAgent:
         used_chroma_corpus_search: bool = False,
     ) -> bool:
         """Retry with direct corpus search when the agent skipped chroma_corpus_search."""
-        if used_chroma_corpus_search:
-            return False
         if UnifiedDataAgent._is_catalog_metadata_inventory_query(question):
+            return False
+        scripture = UnifiedDataAgent._is_scripture_or_passage_question(question)
+        abstained = UnifiedDataAgent._looks_like_corpus_search_abstention(answer)
+        # Scripture requests: always ground in corpus. If the model refused after a weak
+        # search, retry once with the deterministic retrieval path.
+        if scripture and (not used_chroma_corpus_search or abstained):
+            return True
+        if used_chroma_corpus_search:
             return False
         if UnifiedDataAgent._is_catalog_evidence_question(question):
             return True
-        if not UnifiedDataAgent._looks_like_corpus_search_abstention(answer):
+        if not abstained:
             return False
+        raw_ans = answer or ""
+        a = raw_ans.strip().lower()
+        # Invented "out of scope / go look elsewhere" refusals — force even without '?'.
+        scope_refusal = any(
+            n in a
+            for n in (
+                "cannot provide bible",
+                "can't provide bible",
+                "not included in this corpus",
+                "not in this corpus",
+                "outside the scope",
+                "beyond the scope",
+                "outside my role",
+                "not my role",
+                "bible.com",
+                "youversion",
+                "competitor materials",
+            )
+        ) or any(
+            n in raw_ans
+            for n in (
+                "성경 구절을 직접 제공",
+                "성경 내용은 이 코퍼스",
+                "코퍼스에 포함되어 있지",
+                "범위를 벗어나",
+                "성경 앱",
+                "수집된 문서 자료",
+                "출판물, 경쟁사",
+            )
+        )
+        if scope_refusal:
+            return True
         q = (question or "").strip().lower()
-        if "?" not in q:
+        if "?" not in q and "?" not in (question or ""):
             return False
         if re.search(r"\bwhy (?:do|does|did|are|is|would|might|can)\b", q):
             return True
@@ -2823,6 +2936,15 @@ CORPUS CATALOG (catalog_documents):
                 if len(w) >= 2 and w.lower() not in STOP_WORDS:
                     priority_terms.append((2, w))
 
+            # Scripture markers (개역개정 uses 벧전1:10, not 베드로전서)
+            try:
+                from scripture_refs import scripture_keyword_terms
+
+                for term in scripture_keyword_terms(query):
+                    priority_terms.append((0, term))
+            except Exception:
+                pass
+
             # Deduplicate while preserving priority order
             seen_terms = set()
             ordered_terms = []  # list of (priority, term)
@@ -3708,6 +3830,12 @@ CORPUS CATALOG (catalog_documents):
                     "urinary tract urothelial carcinoma",
                 ]
             )
+        try:
+            from scripture_refs import scripture_query_expansions
+
+            expansions.extend(scripture_query_expansions(q))
+        except Exception:
+            pass
         return expansions
 
     @staticmethod
@@ -3780,6 +3908,10 @@ CORPUS CATALOG (catalog_documents):
                     deduped.append(d)
 
             try:
+                # Scripture bodies use markers like 벧전1:10 (not full book titles).
+                # Run keyword search first so those hits outrank weak semantic neighbors.
+                if UnifiedDataAgent._is_scripture_or_passage_question(query):
+                    _add_docs(self._keyword_search(query, k=self.keyword_k))
                 for q in queries:
                     _add_docs(pub_retriever.invoke(q))
                 if not deduped:
@@ -3791,7 +3923,8 @@ CORPUS CATALOG (catalog_documents):
                                 filter=pub_filter,
                             )
                         )
-                _add_docs(self._keyword_search(query, k=self.keyword_k))
+                if not UnifiedDataAgent._is_scripture_or_passage_question(query):
+                    _add_docs(self._keyword_search(query, k=self.keyword_k))
                 if comparative_mode and self.high_recall_mode:
                     _add_docs(
                         self._high_recall_source_sweep(
@@ -3936,8 +4069,8 @@ CORPUS CATALOG (catalog_documents):
     def _apply_poster_guard(self, query: str, docs: list) -> list:
         """Poster guard to reduce cross-poster semantic bleed."""
         if self._is_comparative_query(query):
-            # Comparative answers draw from Predicine + competitor corpora; do not
-            # drop competitor chunks just because they lack words like "compare".
+            # Comparative answers may span multiple corpus sources; do not drop
+            # chunks just because they lack words like "compare".
             return docs
         terms = self._extract_query_terms(query)
         for ex in self._publication_query_expansions(query):
@@ -4016,18 +4149,21 @@ CORPUS CATALOG (catalog_documents):
         _ = (included_docs, mode, state)  # Keep signature stable for existing callers.
         messages = [
             SystemMessage(content=(
-                "You are a corpus document analyst. "
-                "Answer the user's question using ONLY the provided document excerpts "
-                "(Predicine publications, competitor materials, flyers, and custom ingested types).\n"
-                "Be concise and factual. If specific values are present (trial IDs, counts, endpoints), cite them.\n"
-                "Do not fabricate.\n"
-                "If excerpts mention the topic (e.g. a company or product), summarize what the corpus says — "
-                "do not refuse merely because the topic is not Predicine-branded.\n"
+                "You answer STRICTLY from the provided corpus excerpts (evidence-based only).\n"
+                "Use ONLY those excerpts — any topic or file type the customer uploaded.\n"
+                "Quote or paraphrase the evidence; cite concrete values, names, dates, or lines when present.\n"
+                "If the user asked for a verse/passage range, structure the answer as: "
+                "(1) the quoted passage from the excerpts, then "
+                "(2) a short explanation of that passage in plain language, based only on the quoted text. "
+                "Do not invent extra doctrine beyond the excerpts.\n"
+                "If the excerpts support the answer, give that answer. "
+                "If they do not, say the excerpts lack matching evidence — do not invent content "
+                "and do not refuse the topic as out of scope.\n"
                 "Do NOT output raw excerpt dumps, long copied figure captions, or image filenames.\n"
                 "Do NOT add a Sources section; it will be appended automatically."
                 + UnifiedDataAgent._locale_system_appendix(locale)
             )),
-            HumanMessage(content=f"Publication excerpts:\n{context}\n\nQuestion: {query}"),
+            HumanMessage(content=f"Corpus excerpts (evidence):\n{context}\n\nQuestion: {query}"),
         ]
         invoke_cfg = (
             {"callbacks": usage_tracker.callbacks()} if usage_tracker is not None else None
@@ -5124,13 +5260,13 @@ CORPUS CATALOG (catalog_documents):
 
             chroma_tool = Tool(
                 name="chroma_corpus_search",
-                description="""Use this tool to search the full ingested document corpus.
-                Includes Predicine publications/posters/flyers, competitor materials, custom admin resource types,
-                and company policy/guideline documents (anti-bribery, handbooks, codes of conduct).
-                Returns raw retrieved evidence + candidate sources (no final answer synthesis).
-                Use for product/company questions, competitive positioning, policy/compliance Scenario Q&A,
-                and document-specific evidence. Do not answer policy questions from general knowledge alone.
-                After calling this tool, synthesize the final answer yourself from the returned evidence.
+                description="""Primary evidence tool: search all ingested workspace documents (every resource type).
+                Returns raw retrieved excerpts + candidate sources. Use this BEFORE answering any question
+                about document content. After the tool returns, answer ONLY from that evidence
+                (quote/paraphrase; cite exact filenames). For verse/passage-range questions, quote the
+                requested lines then add a short explanation grounded in those lines — not text-only dumps
+                and not general-knowledge theology. If evidence is empty or irrelevant, say so —
+                do not invent facts or answer from general knowledge.
                 When citing files in prose, use **filename.pdf** with optional (Page N) so the UI can link downloads.
                 Do not add a 📚 Sources section — it is appended automatically.""",
                 func=chroma_corpus_search_func
