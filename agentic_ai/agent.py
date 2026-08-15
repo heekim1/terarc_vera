@@ -2934,7 +2934,17 @@ CORPUS CATALOG (catalog_documents):
             # Non-name words (low priority, skip stop words)
             for w in other_words:
                 if len(w) >= 2 and w.lower() not in STOP_WORDS:
-                    priority_terms.append((2, w))
+                    variants = UnifiedDataAgent._keyword_term_variants(w)
+                    stem = UnifiedDataAgent._strip_korean_josa(w)
+                    hangul_stem = stem != w and bool(stem)
+                    for variant in variants:
+                        # Hangul stems (에이아이로솔루션) are high-precision; search first.
+                        prio = 0 if hangul_stem and variant == stem else 2
+                        priority_terms.append((prio, variant))
+            for w in name_parts:
+                for variant in UnifiedDataAgent._keyword_term_variants(w):
+                    if variant != w and variant.lower() not in STOP_WORDS:
+                        priority_terms.append((1, variant))
 
             # Scripture markers (개역개정 uses 벧전1:10, not 베드로전서)
             try:
@@ -3729,6 +3739,74 @@ CORPUS CATALOG (catalog_documents):
             "使用",
         }
 
+    # Longest-first Korean case particles / postpositions (조사).
+    _HANGUL_JOSA_SUFFIXES: Tuple[str, ...] = (
+        "에서부터",
+        "에게서",
+        "에서",
+        "에게",
+        "한테",
+        "께서",
+        "으로서",
+        "으로써",
+        "으로",
+        "로서",
+        "로써",
+        "부터",
+        "까지",
+        "처럼",
+        "보다",
+        "라고",
+        "이라는",
+        "이란",
+        "이나",
+        "은",
+        "는",
+        "이",
+        "가",
+        "을",
+        "를",
+        "의",
+        "에",
+        "와",
+        "과",
+        "도",
+        "만",
+        "로",
+    )
+
+    @staticmethod
+    def _strip_korean_josa(token: str) -> str:
+        """Drop trailing 조사 so ``에이아이로솔루션에`` matches ``에이아이로솔루션``."""
+        import re
+
+        t = (token or "").strip()
+        if not t or not re.search(r"[가-힣]", t):
+            return t
+        changed = True
+        while changed and len(t) >= 3:
+            changed = False
+            for suf in UnifiedDataAgent._HANGUL_JOSA_SUFFIXES:
+                if t.endswith(suf) and len(t) - len(suf) >= 2:
+                    t = t[: -len(suf)]
+                    changed = True
+                    break
+        return t
+
+    @staticmethod
+    def _keyword_term_variants(token: str) -> List[str]:
+        """Original token plus josa-stripped Hangul and lowercase Latin variants."""
+        t = (token or "").strip()
+        if len(t) < 2:
+            return []
+        out: List[str] = []
+        seen = set()
+        for cand in (t, UnifiedDataAgent._strip_korean_josa(t), t.lower()):
+            if cand and len(cand) >= 2 and cand not in seen:
+                seen.add(cand)
+                out.append(cand)
+        return out
+
     @staticmethod
     def _iter_lexical_terms(text: str) -> set:
         """Extract EN / Hangul / CJK lexical tokens from text."""
@@ -3743,6 +3821,9 @@ CORPUS CATALOG (catalog_documents):
         # Hangul eojeol / morpheme-ish spans
         for t in re.findall(r"[\uAC00-\uD7A3]{2,}", raw):
             terms.add(t)
+            stem = UnifiedDataAgent._strip_korean_josa(t)
+            if stem:
+                terms.add(stem)
         # CJK ideographs
         for t in re.findall(r"[\u4E00-\u9FFF]{2,}", raw):
             terms.add(t)
@@ -3874,6 +3955,7 @@ CORPUS CATALOG (catalog_documents):
         chroma_filter: Optional[dict] = None,
         llm: Optional[ChatAnthropic] = None,
         usage_tracker: Optional[TokenUsageTracker] = None,
+        original_query: Optional[str] = None,
     ) -> list:
         """Shared retrieval stage for unstructured corpora."""
         if mode == "publication":
@@ -3884,7 +3966,12 @@ CORPUS CATALOG (catalog_documents):
             pub_filter = self._publication_filter_for_request(chroma_filter)
             if pub_filter is None:
                 return []
-            queries = [query] + self._publication_query_expansions(query)
+            orig = (original_query or "").strip()
+            queries = [query]
+            if orig and orig != query:
+                queries = [orig, query]
+            queries = queries + self._publication_query_expansions(orig or query)
+            keyword_q = orig or query
             deduped: List[Any] = []
             seen = set()
             pub_retriever = self.vector_store.as_retriever(
@@ -3908,9 +3995,11 @@ CORPUS CATALOG (catalog_documents):
                     deduped.append(d)
 
             try:
-                # Scripture bodies use markers like 벧전1:10 (not full book titles).
-                # Run keyword search first so those hits outrank weak semantic neighbors.
-                if UnifiedDataAgent._is_scripture_or_passage_question(query):
+                # Exact lexical hits first (Hangul brand names, verse markers).
+                # MiniLM is English-centric and otherwise ranks the User Manual
+                # above Korean IR decks for queries like ``에이아이로솔루션에``.
+                _add_docs(self._keyword_search(keyword_q, k=self.keyword_k))
+                if orig and orig != query:
                     _add_docs(self._keyword_search(query, k=self.keyword_k))
                 for q in queries:
                     _add_docs(pub_retriever.invoke(q))
@@ -3923,12 +4012,10 @@ CORPUS CATALOG (catalog_documents):
                                 filter=pub_filter,
                             )
                         )
-                if not UnifiedDataAgent._is_scripture_or_passage_question(query):
-                    _add_docs(self._keyword_search(query, k=self.keyword_k))
                 if comparative_mode and self.high_recall_mode:
                     _add_docs(
                         self._high_recall_source_sweep(
-                            query,
+                            keyword_q,
                             fetch_per_term=self.high_recall_scan_k,
                         )
                     )
@@ -4606,6 +4693,7 @@ CORPUS CATALOG (catalog_documents):
         *,
         mode: str = "publication",
         chroma_filter: Optional[dict] = None,
+        original_query: Optional[str] = None,
     ) -> str:
         """
         Retrieve raw publication evidence and candidate sources without inner LLM synthesis.
@@ -4634,8 +4722,14 @@ CORPUS CATALOG (catalog_documents):
         if not self.vector_store:
             return "No publication documents have been loaded."
         try:
-            docs = self._retrieve_candidates(query, mode=mode, chroma_filter=chroma_filter)
-            docs = self._apply_poster_guard(query, docs)
+            docs = self._retrieve_candidates(
+                query,
+                mode=mode,
+                chroma_filter=chroma_filter,
+                original_query=original_query,
+            )
+            guard_q = (original_query or query or "").strip() or query
+            docs = self._apply_poster_guard(guard_q, docs)
             if not docs:
                 return "No relevant publication content found."
 
@@ -5256,6 +5350,7 @@ CORPUS CATALOG (catalog_documents):
                     q,
                     mode="publication",
                     chroma_filter=self._publication_filter_for_request(),
+                    original_query=(current_question or "").strip() or None,
                 )
 
             chroma_tool = Tool(
