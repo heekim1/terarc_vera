@@ -3,7 +3,7 @@
 UI copy uses `react-i18next` with catalogs in `src/i18n/locales/{en,ko,zh}.json`.
 
 - Language switcher is in the app header, login page, and admin topbar.
-- Choice is stored in `localStorage` (`predsciquery.locale`) and sent as `locale` on chat/query requests so the model answers in the selected language.
+- Choice is stored in `localStorage` (`vera.locale`) and sent as `locale` on chat/query requests so the model answers in the selected language.
 - Corpus content is not translated; only UI chrome and answer language preference are localized.
 - Chinese catalog is Simplified (`zh`).
 

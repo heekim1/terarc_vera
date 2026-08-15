@@ -743,7 +743,7 @@ Superusers can also assign the **Curator** role when creating or editing users i
 **2. Open the admin UI**
 
 - Dev: [http://localhost:5173/admin](http://localhost:5173/admin) → sign in → superusers go to `/admin/dashboard`; curators see **Corpus ingest** only
-- Uses a separate browser session from the main chat app (`predsciquery.admin.*` in `sessionStorage`)
+- Uses a separate browser session from the main chat app (`vera.admin.*` in `sessionStorage`)
 
 **Admin API** — Bearer token from `POST /admin/api/login` (superuser **or** curator). Send `Authorization: Bearer <access>` on subsequent requests.
 
@@ -821,10 +821,16 @@ curl -s -X POST http://localhost:8001/admin/api/ingest/run \
 
 ## Ingestion and Startup Flow
 
-The container entrypoint runs ingestion before API startup:
+The container entrypoint starts the API **immediately**, then runs corpus ingest in the **background** so nginx does not return 502 while a large embed is running:
 
-1. `python ingest.py`
-2. `uvicorn server:app ...`
+1. `python ingest.py --embedding-profile <STARTUP_INGEST_PROFILES>` (background)
+2. `uvicorn server:app ...` (foreground)
+
+Logs such as `[huggingface] EMBED START`, `↳ Progress: 32/64 chunks embedded`, and `✓ Added 64 poster chunks` come from that background ingest (“poster chunks” is the historical label for corpus chunk batches). They are **not** chat traffic.
+
+Set `STARTUP_INGEST_PROFILES=none` (or `skip`) in Compose/`agentic_ai/.env` to skip startup ingest entirely. Prefer Admin **Run ingest** when you want a controlled job.
+
+**Uvicorn workers:** prefer `UVICORN_WORKERS=1` on hosts with ≤8 GiB RAM and no swap. With `2+`, each worker loads `all-MiniLM-L6-v2` (and Chroma); logs often show `Load pretrained SentenceTransformer` then `Child process […] died`, which restarts workers and can interrupt ingest so files stay **Pending**.
 
 `ingest.py` performs incremental corpus ingestion. When **`RESOURCES_ROOT`** is set (default in Docker: `/app/resources`), it scans:
 
@@ -850,6 +856,58 @@ These loaders handle:
 - embedding only newly added/changed publication files on later runs
 
 `server.py` startup then loads existing Chroma and initializes retriever/QA.
+
+### Stop background ingest (keep the API running)
+
+Use this when logs keep looping `EMBED START` / `Added 64 poster chunks` and you want to free CPU/IO without restarting the container (uvicorn stays up).
+
+```bash
+cd terarc_vera
+
+# Prefer compose service name when it resolves:
+docker compose exec agentic-ai python -c '
+import os
+for pid in os.listdir("/proc"):
+    if not pid.isdigit():
+        continue
+    try:
+        cmd = open(f"/proc/{pid}/cmdline", "rb").read().replace(b"\0", b" ").decode()
+    except Exception:
+        continue
+    if "ingest.py" in cmd:
+        os.kill(int(pid), 9)
+        print("killed", pid, cmd)
+'
+```
+
+If your Compose project uses a different container name, target it explicitly:
+
+```bash
+docker exec terarc_vera-agentic-ai-1 python -c '
+import os
+for pid in os.listdir("/proc"):
+    if not pid.isdigit():
+        continue
+    try:
+        cmd = open(f"/proc/{pid}/cmdline", "rb").read().replace(b"\0", b" ").decode()
+    except Exception:
+        continue
+    if "ingest.py" in cmd:
+        os.kill(int(pid), 9)
+        print("killed", pid, cmd)
+'
+```
+
+Confirm the API is still healthy (`curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8000/docs` → `200`) and that embed lines stop in `docker compose logs -f agentic-ai`.
+
+**Do not** `docker compose restart agentic-ai` just to stop embed spam — with the default `STARTUP_INGEST_PROFILES=all`, restart starts another background ingest. To disable that on the next start:
+
+```yaml
+# docker-compose.yml → agentic-ai.environment
+STARTUP_INGEST_PROFILES: "none"
+```
+
+Admin-queued jobs (`POST /admin/api/ingest/run`) are separate subprocesses; stopping those is the same `ingest.py` kill, or wait for the job to finish / mark failed if the worker PID is already dead under `Catalog/.ingest_jobs/`.
 
 ### Re-ingest one PDF (OCR zoom, no duplicate Chroma rows)
 
@@ -1292,6 +1350,17 @@ UID=$(id -u) GID=$(id -g) docker compose up --build
 ### Reverse proxy and HTTPS
 
 An nginx container (separate compose project, e.g. `~/nginx/`) fronts both services on `vera-net`, routing `/` to `agentic-ui:5173` and `/api/` to `agentic-ai:8000`.
+
+**Trusted SSL (Let's Encrypt) without a custom domain.** Let's Encrypt will not issue a certificate for a bare IP. On this host, nginx uses a free hostname that resolves to the public IP:
+
+```text
+https://172-179-241-251.sslip.io/     ← trusted browser lock (use this URL)
+http://172.179.241.251/               ← redirects to the sslip hostname
+```
+
+Cert files live under `~/nginx/letsencrypt/live/172-179-241-251.sslip.io/`. Self-signed / local-CA files remain in `~/nginx/certs/` as a fallback for direct IP HTTPS. Renewals run via `/etc/cron.d/vera-certbot-renew` (twice daily) with deploy hook `~/nginx/renew-hook.sh`.
+
+Add `172-179-241-251.sslip.io` to Vite `allowedHosts` and to the Entra SPA redirect URI list (`https://172-179-241-251.sslip.io`).
 
 **HTTPS is required, not optional.** MSAL (Microsoft sign-in) uses Web Crypto, which browsers only expose in a [secure context](https://developer.mozilla.org/en-US/docs/Web/Security/Secure_Contexts) — HTTPS or `localhost`. Served over plain HTTP, `window.crypto.subtle` is `undefined` and MSAL throws `crypto_nonexistent`. The UI degrades to email/password login in that case (`msalSupported` in `agentic_ui/src/auth/msalInstance.ts`), so it still renders, but Microsoft sign-in is unavailable.
 

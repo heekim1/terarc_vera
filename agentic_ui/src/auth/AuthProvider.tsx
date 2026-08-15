@@ -7,17 +7,23 @@ import {
 import { MsalProvider } from "@azure/msal-react";
 import { msalInstance } from "./msalInstance";
 
-msalInstance.addEventCallback((event: EventMessage) => {
-  if (event.eventType === EventType.LOGIN_SUCCESS && event.payload) {
-    const payload = event.payload as AuthenticationResult;
-    msalInstance.setActiveAccount(payload.account);
-  }
-});
+const instance = msalInstance;
+if (instance) {
+  instance.addEventCallback((event: EventMessage) => {
+    if (event.eventType === EventType.LOGIN_SUCCESS && event.payload) {
+      const payload = event.payload as AuthenticationResult;
+      instance.setActiveAccount(payload.account);
+    }
+  });
+}
 
 interface AuthProviderProps {
   children: ReactNode;
 }
 
 export default function AuthProvider({ children }: AuthProviderProps) {
-  return <MsalProvider instance={msalInstance}>{children}</MsalProvider>;
+  if (!instance) {
+    return <>{children}</>;
+  }
+  return <MsalProvider instance={instance}>{children}</MsalProvider>;
 }

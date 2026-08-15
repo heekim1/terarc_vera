@@ -54,6 +54,8 @@ export default defineConfig(({ mode }) => {
         'sciquery-dev.apps.predicine.net',
         'pq-dev.apps.predicine.net',
         'sciquery.predicine.com',
+        '172-179-241-251.sslip.io',
+        '172.179.241.251',
         'localhost:5173',
         'localhost',
         '127.0.0.1'
@@ -75,6 +77,8 @@ export default defineConfig(({ mode }) => {
         'pq-dev.apps.predicine.net',
         'sciquery.predicine.com',
         'pq.predicine.com',
+        '172-179-241-251.sslip.io',
+        '172.179.241.251',
         'localhost:5173',
         'localhost',
         '127.0.0.1'

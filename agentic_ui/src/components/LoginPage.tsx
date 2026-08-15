@@ -15,6 +15,7 @@ export default function LoginPage() {
     error,
     clearError,
     loading,
+    microsoftAvailable,
   } = useApiAuth();
 
   const showExternalTab = String(import.meta.env.VITE_SHOW_EXTERNAL_LOGIN ?? "false").toLowerCase() === "true";
@@ -153,42 +154,50 @@ export default function LoginPage() {
 
         {tab === "work" ? (
           <div style={styles.section}>
-            <p style={styles.hint}>{t("login.workHint")}</p>
-            <button
-              type="button"
-              onClick={() => void loginWorkMicrosoft()}
-              disabled={loading || busy}
-              style={styles.msButton}
-            >
-              {t("login.workMicrosoft")}
-            </button>
+            {microsoftAvailable && (
+              <>
+                <p style={styles.hint}>{t("login.workHint")}</p>
+                <button
+                  type="button"
+                  onClick={() => void loginWorkMicrosoft()}
+                  disabled={loading || busy}
+                  style={styles.msButton}
+                >
+                  {t("login.workMicrosoft")}
+                </button>
 
-            <div style={styles.dividerRow}>
-              <span style={styles.dividerLine} />
-              <span style={styles.dividerText}>{t("common.or")}</span>
-              <span style={styles.dividerLine} />
-            </div>
+                <div style={styles.dividerRow}>
+                  <span style={styles.dividerLine} />
+                  <span style={styles.dividerText}>{t("common.or")}</span>
+                  <span style={styles.dividerLine} />
+                </div>
+              </>
+            )}
 
             <p style={styles.hint}>{t("login.localHint")}</p>
             {localForm}
           </div>
         ) : (
           <div style={styles.section}>
-            <p style={styles.hint}>{t("login.externalHint")}</p>
-            <button
-              type="button"
-              onClick={() => void loginExternalMicrosoft()}
-              disabled={loading || busy}
-              style={styles.msButton}
-            >
-              {t("login.externalMicrosoft")}
-            </button>
+            {microsoftAvailable && (
+              <>
+                <p style={styles.hint}>{t("login.externalHint")}</p>
+                <button
+                  type="button"
+                  onClick={() => void loginExternalMicrosoft()}
+                  disabled={loading || busy}
+                  style={styles.msButton}
+                >
+                  {t("login.externalMicrosoft")}
+                </button>
 
-            <div style={styles.dividerRow}>
-              <span style={styles.dividerLine} />
-              <span style={styles.dividerText}>{t("common.or")}</span>
-              <span style={styles.dividerLine} />
-            </div>
+                <div style={styles.dividerRow}>
+                  <span style={styles.dividerLine} />
+                  <span style={styles.dividerText}>{t("common.or")}</span>
+                  <span style={styles.dividerLine} />
+                </div>
+              </>
+            )}
 
             {localForm}
           </div>

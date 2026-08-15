@@ -10,7 +10,7 @@ import {
 import { InteractionStatus, type AccountInfo } from "@azure/msal-browser";
 import { useMsal } from "@azure/msal-react";
 import { exchangeIdpToken, loginWithPassword, logoutApi, registerAccount } from "./apiAuth";
-import { msalReady } from "./msalInstance";
+import { msalReady, msalSupported } from "./msalInstance";
 import { b2cLoginRequest, loginRequest, workTokenRequest } from "./msalConfig";
 import {
   getStoredUser,
@@ -32,9 +32,13 @@ type ApiAuthContextValue = {
   loginExternalMicrosoft: () => Promise<void>;
   logout: () => Promise<void>;
   clearError: () => void;
+  microsoftAvailable: boolean;
 };
 
 const ApiAuthContext = createContext<ApiAuthContextValue | null>(null);
+
+const MSAL_UNAVAILABLE_MESSAGE =
+  "Microsoft sign-in requires a secure connection (HTTPS). Use email and password, or open this site over HTTPS.";
 
 export function useApiAuth(): ApiAuthContextValue {
   const ctx = useContext(ApiAuthContext);
@@ -135,6 +139,11 @@ export default function ApiAuthProvider({ children }: { children: ReactNode }) {
 
     (async () => {
       try {
+        if (!msalSupported) {
+          if (isSessionPresent()) setUser(getStoredUser());
+          return;
+        }
+
         await msalReady;
 
         const redirectResult = await instance.handleRedirectPromise();
@@ -201,6 +210,10 @@ export default function ApiAuthProvider({ children }: { children: ReactNode }) {
 
   const loginWorkMicrosoft = useCallback(async () => {
     setError(null);
+    if (!msalSupported) {
+      setError(MSAL_UNAVAILABLE_MESSAGE);
+      return;
+    }
     setLoading(true);
     try {
       await msalReady;
@@ -215,6 +228,10 @@ export default function ApiAuthProvider({ children }: { children: ReactNode }) {
 
   const loginExternalMicrosoft = useCallback(async () => {
     setError(null);
+    if (!msalSupported) {
+      setError(MSAL_UNAVAILABLE_MESSAGE);
+      return;
+    }
     if (!b2cLoginRequest) {
       setError("External Microsoft sign-up is not configured (VITE_AZURE_B2C_*).");
       return;
@@ -237,6 +254,7 @@ export default function ApiAuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     await logoutApi();
     setUser(null);
+    if (!msalSupported) return;
     const accounts = instance.getAllAccounts();
     if (accounts.length) {
       await instance.logoutRedirect({ postLogoutRedirectUri: window.location.origin });
@@ -255,6 +273,7 @@ export default function ApiAuthProvider({ children }: { children: ReactNode }) {
       loginExternalMicrosoft,
       logout,
       clearError: () => setError(null),
+      microsoftAvailable: msalSupported,
     }),
     [
       user,
