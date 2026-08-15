@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 
-from usage_ranges import resolve_usage_range
+from usage.usage_ranges import resolve_usage_range
 
 
 def test_resolve_1d_label(monkeypatch):
@@ -11,7 +11,7 @@ def test_resolve_1d_label(monkeypatch):
         def now(cls, tz=None):
             return cls(2026, 6, 8, 15, 30, tzinfo=timezone.utc)
 
-    import usage_ranges as mod
+    import usage.usage_ranges as mod
 
     monkeypatch.setattr(mod, "_utc_now", lambda: FakeDT.now(timezone.utc))
     out = resolve_usage_range("1d")

@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from corpus_admin import (
+from corpus.corpus_admin import (
     delete_category,
     delete_resource_type,
     list_resources_layout,
@@ -17,7 +17,7 @@ from corpus_admin import (
     set_category_lock,
     set_resource_type_lock,
 )
-from resources_layout import (
+from corpus.resources_layout import (
     is_category_admin_locked,
     is_category_directly_locked,
     is_resource_type_admin_locked,
@@ -27,7 +27,7 @@ from resources_layout import (
 
 @pytest.mark.asyncio
 async def test_locked_category_blocks_upload(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr("corpus_reload.mark_corpus_reload", lambda: 0.0)
+    monkeypatch.setattr("corpus.corpus_reload.mark_corpus_reload", lambda: 0.0)
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp) / "resources"
         rt = "Guideline"
@@ -66,7 +66,7 @@ def test_layout_reports_direct_and_inherited_lock():
 
 
 def test_locked_resource_type_cannot_be_deleted(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr("corpus_reload.mark_corpus_reload", lambda: 0.0)
+    monkeypatch.setattr("corpus.corpus_reload.mark_corpus_reload", lambda: 0.0)
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp) / "resources"
         rt = "MyReports"
@@ -113,7 +113,7 @@ def test_category_under_locked_type_cannot_be_deleted():
 
 
 def test_unlock_removes_lock(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr("corpus_reload.mark_corpus_reload", lambda: 0.0)
+    monkeypatch.setattr("corpus.corpus_reload.mark_corpus_reload", lambda: 0.0)
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp) / "resources"
         rt = "MyReports"

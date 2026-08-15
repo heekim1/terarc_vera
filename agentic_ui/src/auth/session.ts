@@ -18,11 +18,11 @@ export type TokenPair = {
 export type SessionEndReason = "replaced" | "logout" | "expired";
 
 /** Fired when sessionStorage tokens are cleared (other tab login, refresh failure, logout). */
-export const SESSION_ENDED_EVENT = "predsciquery:session-ended";
+export const SESSION_ENDED_EVENT = "vera:session-ended";
 
-const ACCESS_KEY = "predsciquery.access";
-const REFRESH_KEY = "predsciquery.refresh";
-const USER_KEY = "predsciquery.user";
+const ACCESS_KEY = "vera.access";
+const REFRESH_KEY = "vera.refresh";
+const USER_KEY = "vera.user";
 
 export function getStoredAccessToken(): string | null {
   return sessionStorage.getItem(ACCESS_KEY);

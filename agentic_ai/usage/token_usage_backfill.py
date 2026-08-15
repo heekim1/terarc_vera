@@ -8,7 +8,7 @@ import logging
 import os
 from typing import Any, Dict, List, Optional
 
-from auth_store import (
+from auth.auth_store import (
     list_users,
     record_token_usage,
     token_usage_heuristic_exists,

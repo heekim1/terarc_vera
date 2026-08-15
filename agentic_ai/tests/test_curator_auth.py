@@ -10,8 +10,8 @@ from unittest.mock import patch
 from fastapi import HTTPException
 from starlette.requests import Request
 
-from auth_service import resolve_ingest_curator, resolve_superuser, user_public_admin
-from auth_store import UserRow, create_curator_local, init_auth_db
+from auth.auth_service import resolve_ingest_curator, resolve_superuser, user_public_admin
+from auth.auth_store import UserRow, create_curator_local, init_auth_db
 
 
 def _user_row(**overrides) -> UserRow:
@@ -40,14 +40,14 @@ class CuratorAuthTests(unittest.TestCase):
 
     def test_resolve_ingest_curator_allows_curator(self) -> None:
         req = Request({"type": "http", "headers": []})
-        with patch("auth_service.resolve_current_user", return_value=_user_row()):
+        with patch("auth.auth_service.resolve_current_user", return_value=_user_row()):
             user = resolve_ingest_curator(req)
         self.assertEqual(user.id, "u1")
 
     def test_resolve_ingest_curator_blocks_regular_user(self) -> None:
         req = Request({"type": "http", "headers": []})
         with patch(
-            "auth_service.resolve_current_user",
+            "auth.auth_service.resolve_current_user",
             return_value=_user_row(is_curator=False),
         ):
             with self.assertRaises(HTTPException) as ctx:
@@ -57,7 +57,7 @@ class CuratorAuthTests(unittest.TestCase):
     def test_resolve_ingest_curator_allows_superuser(self) -> None:
         req = Request({"type": "http", "headers": []})
         with patch(
-            "auth_service.resolve_current_user",
+            "auth.auth_service.resolve_current_user",
             return_value=_user_row(is_superuser=True, is_curator=False),
         ):
             user = resolve_ingest_curator(req)
@@ -65,7 +65,7 @@ class CuratorAuthTests(unittest.TestCase):
 
     def test_resolve_superuser_blocks_curator(self) -> None:
         req = Request({"type": "http", "headers": []})
-        with patch("auth_service.resolve_current_user", return_value=_user_row()):
+        with patch("auth.auth_service.resolve_current_user", return_value=_user_row()):
             with self.assertRaises(HTTPException) as ctx:
                 resolve_superuser(req)
         self.assertEqual(ctx.exception.status_code, 403)

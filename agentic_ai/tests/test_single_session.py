@@ -13,14 +13,14 @@ def auth_env(tmp_path, monkeypatch):
     monkeypatch.setenv("AUTH_DB_PATH", str(db))
     monkeypatch.setenv("AUTH_ENABLED", "true")
     monkeypatch.setenv("JWT_SECRET_KEY", "test-secret-single-session")
-    from auth_store import init_auth_db
+    from auth.auth_store import init_auth_db
 
     init_auth_db()
     return db
 
 
 def test_second_login_revokes_first_session(auth_env):
-    from auth_service import decode_access_token, login_local, refresh_tokens, register_local
+    from auth.auth_service import decode_access_token, login_local, refresh_tokens, register_local
     from fastapi import HTTPException
 
     register_local("solo@example.com", "password123", "Solo")
@@ -48,7 +48,7 @@ def test_second_login_revokes_first_session(auth_env):
 
 
 def test_logout_revokes_access_and_refresh(auth_env):
-    from auth_service import decode_access_token, login_local, logout, register_local, refresh_tokens
+    from auth.auth_service import decode_access_token, login_local, logout, register_local, refresh_tokens
     from fastapi import HTTPException
 
     register_local("out@example.com", "password123", "Out")

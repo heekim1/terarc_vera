@@ -360,6 +360,8 @@
     "purging": "제거 중…",
     "runIngest": "수집 실행",
     "ingestRunning": "수집 실행 중…",
+    "ingestAlreadyRunning": "수집이 이미 실행 중입니다. 끝날 때까지 기다리세요. 다른 리소스 유형이나 카테고리에서 추가로 수집을 시작할 수 없습니다.",
+    "ingestBusyHint": "코퍼스 전체는 한 번에 하나의 수집만 가능합니다. 다른 리소스 유형과 카테고리는 끝날 때까지 기다려야 합니다.",
     "confirmPurgeOrphans": "고아 인덱스 항목을 제거할까요? 디스크에 없는 파일의 벡터/카탈로그 행이 삭제됩니다.",
     "ingestStarted": "수집이 시작되었습니다.",
     "ingestCompleted": "수집이 완료되었습니다.",

@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import time
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, Iterator, List, Literal, Optional
 
-from catalog_sqlite import get_catalog_dir
+from catalog.catalog_sqlite import get_catalog_dir
 
 JobStatus = Literal["queued", "running", "completed", "failed", "lost"]
 
@@ -28,6 +30,23 @@ def _job_path(job_id: str) -> Path:
     return _store_dir() / f"{safe}.json"
 
 
+def _lock_path() -> Path:
+    return _store_dir() / ".ingest.lock"
+
+
+@contextmanager
+def _ingest_slot_lock() -> Iterator[None]:
+    """Exclusive lock so only one process can claim or inspect the ingest slot."""
+    path = _lock_path()
+    fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        os.close(fd)
+
+
 def write_job(
     job_id: str,
     *,
@@ -37,6 +56,7 @@ def write_job(
     started_at: Optional[float] = None,
     finished_at: Optional[float] = None,
     pid: Optional[int] = None,
+    pending_files: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     path = _job_path(job_id)
     payload: Dict[str, Any]
@@ -57,6 +77,8 @@ def write_job(
         payload["finished_at"] = finished_at
     if pid is not None:
         payload["pid"] = pid
+    if pending_files is not None:
+        payload["pending_files"] = pending_files
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return payload
 
@@ -118,6 +140,40 @@ def find_active_job() -> Optional[Dict[str, Any]]:
         return None
     active.sort(key=lambda d: float(d.get("started_at") or 0), reverse=True)
     return active[0]
+
+
+def claim_ingest_job(
+    job_id: str,
+    *,
+    status: JobStatus = "queued",
+    message: str = "",
+    pid: Optional[int] = None,
+    started_at: Optional[float] = None,
+    pending_files: Optional[List[Dict[str, Any]]] = None,
+) -> Optional[Dict[str, Any]]:
+    """Atomically claim the single global ingest slot.
+
+    Ingest is process-wide, not per resource type or category. Returns the
+    existing queued/running job when the slot is already taken (unless
+    ``job_id`` already owns it). Returns None after a successful claim.
+
+    ``pending_files`` is frozen on the job so admin layout can keep those
+    files marked pending until the job finishes (extract finishing mid-job
+    must not flip them to ingested).
+    """
+    with _ingest_slot_lock():
+        active = find_active_job()
+        if active and str(active.get("id") or "") != str(job_id):
+            return active
+        write_job(
+            job_id,
+            status=status,
+            message=message,
+            started_at=started_at or time.time(),
+            pid=pid,
+            pending_files=pending_files,
+        )
+        return None
 
 
 def mark_stale_running_jobs_lost() -> int:

@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from auth_store import init_auth_db, usage_dashboard_data
-from token_usage_backfill import backfill_token_usage_from_chat_rooms
+from auth.auth_store import init_auth_db, usage_dashboard_data
+from usage.token_usage_backfill import backfill_token_usage_from_chat_rooms
 
 
 @pytest.fixture
@@ -16,8 +16,8 @@ def auth_db(tmp_path, monkeypatch):
 
 
 def _create_user(email: str):
-    from auth_service import _hash_password
-    from auth_store import create_local_user
+    from auth.auth_service import _hash_password
+    from auth.auth_store import create_local_user
 
     return create_local_user(email, _hash_password("password123"), "Test User")
 

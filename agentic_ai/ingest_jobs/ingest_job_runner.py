@@ -14,11 +14,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--embedding-profile", default="all")
     args = parser.parse_args(argv)
 
-    from corpus_reload import mark_corpus_reload
-    from ingest_job_store import write_job
+    from corpus.corpus_reload import mark_corpus_reload
+    from .ingest_job_store import write_job
 
     job_id = args.job_id
     profile_arg = args.embedding_profile
+    os.environ["INGEST_SLOT_JOB_ID"] = job_id
     write_job(job_id, status="running", message="Ingest running…", pid=os.getpid())
     try:
         from ingest import run_ingest

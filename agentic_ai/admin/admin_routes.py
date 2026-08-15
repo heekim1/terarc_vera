@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from auth_service import (
+from auth.auth_service import (
     _hash_password,
     build_usage_dashboard,
     group_public,
@@ -17,7 +17,7 @@ from auth_service import (
     resolve_superuser,
     user_public_admin,
 )
-from auth_store import (
+from auth.auth_store import (
     UserRow,
     count_access_tokens,
     count_active_users,
@@ -348,7 +348,7 @@ async def admin_set_group_corpus_scopes(
 
 @router.get("/corpus-scope-options")
 async def admin_corpus_scope_options(user: UserRow = Depends(_superuser_dep)) -> Dict[str, Any]:
-    from corpus_acl import list_scopeable_resource_types, public_builtin_scopes
+    from corpus.corpus_acl import list_scopeable_resource_types, public_builtin_scopes
 
     builtins = [s.resource_type for s in public_builtin_scopes()]
     builtin_set = set(builtins)
@@ -396,7 +396,7 @@ async def admin_backfill_usage(
     """Import token usage from saved chat room history (idempotent)."""
     import os
 
-    from token_usage_backfill import backfill_token_usage_from_chat_rooms
+    from usage.token_usage_backfill import backfill_token_usage_from_chat_rooms
 
     chat_root = os.getenv("CHAT_ROOMS_ROOT") or os.path.join(
         os.path.dirname(os.path.abspath(__file__)), "chat_rooms"
@@ -501,7 +501,7 @@ async def admin_revoke_refresh_token(
     token_id: str,
     user: UserRow = Depends(_superuser_dep),
 ) -> Dict[str, str]:
-    from auth_store import get_refresh_row
+    from auth.auth_store import get_refresh_row
 
     if not get_refresh_row(token_id):
         raise HTTPException(status_code=404, detail="Refresh token not found.")

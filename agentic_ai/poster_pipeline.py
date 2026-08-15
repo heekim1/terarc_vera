@@ -13,7 +13,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from pdf_extract.config import AIExtractConfig
 from pdf_extract.ai_pipeline import run_ai_extraction
 from pdf_extract.flyer_ocr import rasterize_and_ocr_pdf_pages
-from resources_layout import CLASSIFIER_JSON_NAME, safe_document_id_from_name
+from corpus.resources_layout import CLASSIFIER_JSON_NAME, safe_document_id_from_name
 
 POSTER_INDEX_VERSION = 1
 POSTER_PNG_INDEX_VERSION = 1
@@ -112,7 +112,7 @@ def _tracked_stamp_with_filename_fallback(tracked: Dict[str, Any], current_path:
 
 
 def _corpus_tracker_key(resource_type: str, category: str, source_path: str) -> str:
-    from resources_layout import corpus_tracker_key
+    from corpus.resources_layout import corpus_tracker_key
 
     return corpus_tracker_key(resource_type, category, source_path)
 
@@ -494,7 +494,7 @@ def _corpus_source_changed_since_indexed(
 
 def _version_series_key(category: str, document_id: str) -> tuple[str, str]:
     """Category + logical series (groups delfi_lung and delfi_lung_v1.0)."""
-    from resources_layout import logical_document_series
+    from corpus.resources_layout import logical_document_series
 
     return (str(category or "").strip(), logical_document_series(str(document_id or "").strip()))
 
@@ -517,7 +517,7 @@ def _older_version_still_indexed(
     if agent_instance is None:
         return False
     try:
-        from corpus_purge import chroma_profiles_still_indexed
+        from corpus.corpus_purge import chroma_profiles_still_indexed
 
         return (
             chroma_profiles_still_indexed(
@@ -999,7 +999,7 @@ def _catalog_classifier_stale(out_dir: str) -> bool:
 
 
 def _write_catalog_classifier_json(out_dir: str, inp: Any) -> Dict[str, Any]:
-    from resources_layout import build_classifier_catalog_item, write_classifier_json
+    from corpus.resources_layout import build_classifier_catalog_item, write_classifier_json
 
     item = build_classifier_catalog_item(inp)
     write_classifier_json(out_dir, item)
@@ -1042,7 +1042,7 @@ def _save_embedding_tracker(tracker_file: str, version: int, files: Dict[str, An
 
 def _extract_corpus_docx_for_ingest(docx_path: str) -> List[Dict[str, Any]]:
     """Extract paragraph text from a Word document for corpus ingest."""
-    from chat_attachments import extract_bytes
+    from chat.chat_attachments import extract_bytes
 
     with open(docx_path, "rb") as f:
         text = extract_bytes(os.path.basename(docx_path), f.read())
@@ -1092,7 +1092,7 @@ def _purge_embeddings_before_reembed(
     """Drop prior Chroma chunks for the active profile before re-embed."""
     if agent_instance is None:
         return
-    from corpus_purge import purge_corpus_document_embeddings
+    from corpus.corpus_purge import purge_corpus_document_embeddings
     from model_registry import normalize_embedding_profile
 
     profiles = None
@@ -1823,7 +1823,7 @@ def _build_documents(
                     if sp is not None:
                         meta["source_path"] = sp
                     if not meta.get("title") and doc_id:
-                        from resources_layout import title_from_document_id
+                        from corpus.resources_layout import title_from_document_id
 
                         meta["title"] = title_from_document_id(str(doc_id))
                 docs.append(Document(page_content=chunk_text, metadata=meta))
@@ -2419,7 +2419,7 @@ def process_resources_incrementally(
   then chunk + embed into that profile's Chroma index.
     """
     from model_registry import EXTRACT_TRACKER_PROFILE, normalize_embedding_profile
-    from resources_layout import (
+    from corpus.resources_layout import (
         discover_all_resources,
         discover_resources,
         discover_tracker_groups_with_entries,
@@ -2438,7 +2438,7 @@ def process_resources_incrementally(
     purge_corpus_input_artifacts = None
     purge_orphan_tracker_entries = None
     if agent_instance is not None:
-        from corpus_purge import (
+        from corpus.corpus_purge import (
             chroma_has_document_chunks as _chroma_has_document_chunks,
             ensure_document_purged_from_chroma as _ensure_document_purged_from_chroma,
             purge_corpus_input_artifacts as _purge_corpus_input_artifacts,

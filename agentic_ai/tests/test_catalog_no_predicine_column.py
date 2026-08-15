@@ -6,7 +6,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-from catalog_sqlite import build_catalog_database
+from catalog.catalog_sqlite import build_catalog_database
 
 
 def test_build_catalog_database_has_no_predicine_column(tmp_path: Path) -> None:

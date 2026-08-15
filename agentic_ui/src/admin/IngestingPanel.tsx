@@ -244,7 +244,7 @@ export default function IngestingPanel() {
         if (active.status === "queued" || active.status === "running") {
           setIngestRunning(true);
           setJobId(active.id);
-          setSuccess(active.message || t("admin.ingestStarted"));
+          setSuccess(active.message || t("admin.ingestRunning"));
         }
       } catch {
         // Older backends may lack /active-job; ignore.
@@ -270,7 +270,7 @@ export default function IngestingPanel() {
   const categoryLocked = isAdminLocked(categoryBlock) || typeLocked;
   const categoryIngested = isIngested(categoryBlock);
   const uploadBlocked = categoryLocked;
-  const uploadDisabled = !selectedType || !selectedCategory || uploading || uploadBlocked;
+  const uploadDisabled = !selectedType || !selectedCategory || uploading || uploadBlocked || ingestRunning;
   const pendingCount = layout?.pending_ingest_count ?? 0;
   const pendingFiles = layout?.pending_files ?? [];
   const bucketFiles = mediaFiles(categoryBlock, mediaBucket);
@@ -283,6 +283,7 @@ export default function IngestingPanel() {
         const job: IngestJobStatus = await fetchIngestJob(jobId);
         if (cancelled) return;
         if (job.status === "running" || job.status === "queued") {
+          await loadLayout();
           window.setTimeout(() => void poll(), 2000);
           return;
         }
@@ -502,20 +503,19 @@ export default function IngestingPanel() {
       setSuccess(t("admin.ingestStarted"));
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Failed to start ingest";
-      // If another session already started ingest, attach to that job.
       if (/already in progress/i.test(msg)) {
+        setError(t("admin.ingestAlreadyRunning"));
         try {
           const active = await fetchActiveIngestJob();
           if (active && (active.status === "queued" || active.status === "running")) {
             setIngestRunning(true);
             setJobId(active.id);
-            setSuccess(active.message || t("admin.ingestStarted"));
-            setError(null);
-            return;
+            setSuccess(active.message || t("admin.ingestRunning"));
           }
         } catch {
-          /* fall through */
+          /* keep the error banner */
         }
+        return;
       }
       setError(msg);
     }
@@ -1051,6 +1051,9 @@ export default function IngestingPanel() {
               ))}
             </ul>
           )}
+          {ingestRunning ? (
+            <p className="admin-subtitle ingest-maintenance-hint">{t("admin.ingestBusyHint")}</p>
+          ) : null}
           {canManageLayout ? (
             <p className="admin-subtitle ingest-maintenance-hint">{t("admin.orphanHint")}</p>
           ) : null}

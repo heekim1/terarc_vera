@@ -11,9 +11,9 @@ from typing import Any, Dict, List, Literal
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
-from admin_routes import _ingest_curator_dep, _superuser_dep
-from auth_store import UserRow
-from corpus_admin import (
+from .admin_routes import _ingest_curator_dep, _superuser_dep
+from auth.auth_store import UserRow
+from corpus.corpus_admin import (
     create_category,
     create_resource_type,
     delete_category,
@@ -29,8 +29,8 @@ from corpus_admin import (
     validate_new_resource_type_name,
     validate_resource_type,
 )
-from corpus_reload import ensure_corpus_fresh
-from ingest_job_store import find_active_job, read_job, write_job
+from corpus.corpus_reload import ensure_corpus_fresh
+from ingest_jobs.ingest_job_store import claim_ingest_job, find_active_job, read_job, write_job
 
 router = APIRouter(prefix="/admin/api/ingest", tags=["admin-ingest"])
 
@@ -106,7 +106,7 @@ def _spawn_ingest_subprocess(job_id: str, profile_arg: str) -> None:
     cmd = [
         sys.executable,
         "-m",
-        "ingest_job_runner",
+        "ingest_jobs.ingest_job_runner",
         "--job-id",
         job_id,
         "--embedding-profile",
@@ -297,28 +297,29 @@ async def ingest_run(
     body: IngestRunRequest,
     _admin: UserRow = Depends(_ingest_curator_dep),
 ) -> Dict[str, Any]:
-    active = find_active_job()
-    if active:
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                f"Ingest already in progress (job {active.get('id')}). "
-                "Wait for it to finish before starting another."
-            ),
-        )
-
     layout = list_resources_layout()
     pending = int(layout.get("pending_ingest_count") or 0)
     if pending <= 0:
         raise HTTPException(status_code=400, detail="Nothing pending — upload files before running ingest.")
 
     job_id = uuid.uuid4().hex
-    write_job(
+    active = claim_ingest_job(
         job_id,
         status="queued",
         message="Ingest queued…",
         started_at=time.time(),
+        pending_files=list(layout.get("pending_files") or []),
     )
+    if active:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Ingest already in progress (job {active.get('id')}). "
+                "Wait for it to finish before starting another — ingest is global, "
+                "not per resource type or category."
+            ),
+        )
+
     try:
         _spawn_ingest_subprocess(job_id, body.embedding_profile)
     except OSError as exc:
@@ -348,7 +349,7 @@ async def ingest_job_status(
     # Completed ingest already marks the stamp; refresh this worker immediately
     # so the next chat request on any worker only needs the stamp check.
     if str(data.get("status") or "") == "completed":
-        from corpus_reload import mark_corpus_reload
+        from corpus.corpus_reload import mark_corpus_reload
 
         mark_corpus_reload()
     ensure_corpus_fresh()
@@ -365,7 +366,7 @@ async def ingest_reload_runtime(
     Other uvicorn workers pick up the same stamp on their next chat/query request.
     Use after delete/re-ingest if a worker still returns Chroma errors.
     """
-    from corpus_reload import mark_corpus_reload, read_reload_stamp_mtime
+    from corpus.corpus_reload import mark_corpus_reload, read_reload_stamp_mtime
 
     stamp = mark_corpus_reload()
     reloaded = ensure_corpus_fresh()

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from chat_export_render import (
+from chat.chat_export_render import (
     _inline_md_to_pdf_markup,
     build_pdf_table_flowable,
     build_pdf_text_flowables,

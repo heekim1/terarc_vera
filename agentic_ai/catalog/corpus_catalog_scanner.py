@@ -20,11 +20,11 @@ change the sidecar next to the PDF and re-run this script so your edits take pre
 
 Command line (from agentic_ai/):
 
-    python corpus_catalog_scanner.py -o catalog.json
+    python -m catalog.corpus_catalog_scanner -o catalog.json
 
 From repo root:
 
-    python agentic_ai/corpus_catalog_scanner.py --publications-root /path/to/Publications -o catalog.json
+    PYTHONPATH=agentic_ai python -m catalog.corpus_catalog_scanner --publications-root /path/to/Publications -o catalog.json
 
 Use --no-llm to skip API calls (metadata fields stay null except sidecar / filename year).
 
@@ -49,7 +49,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, TextIO, Tuple
 
-_AGENTIC_AI_DIR = Path(__file__).resolve().parent
+_AGENTIC_AI_DIR = Path(__file__).resolve().parent.parent
 
 _MEETING_SOURCE_TOKENS = (
     "ASCO",
@@ -114,7 +114,7 @@ def _source_tokens_for_parse() -> List[str]:
 
 
 def _stem_document_id(path: str) -> str:
-    from resources_layout import safe_document_id_from_name
+    from corpus.resources_layout import safe_document_id_from_name
 
     return safe_document_id_from_name(path)
 
@@ -609,7 +609,7 @@ def build_catalog_record_for_corpus_input(
     Build one catalog.json row for a resources-layout CorpusInput.
     Uses classifier.json when present; LLM fills remaining nulls unless from_classifier_only.
     """
-    from resources_layout import (
+    from corpus.resources_layout import (
         catalog_item_from_corpus_input,
         load_classifier_catalog_item,
         venue_type_for,
@@ -708,7 +708,7 @@ def build_catalog_record_for_media_path(
     conference: Optional[str] = None,
 ) -> CatalogRecord:
     """Build one catalog row for a legacy or flat media path (pdf/png under category/)."""
-    from resources_layout import load_classifier_catalog_item, venue_type_for
+    from corpus.resources_layout import load_classifier_catalog_item, venue_type_for
 
     path = path.resolve()
     doc_id = _stem_document_id(str(path))
@@ -1018,7 +1018,7 @@ def scan_corpus_roots(
 
     resources_root: Optional[str] = None
     try:
-        from resources_layout import discover_resources, resolve_resources_root
+        from corpus.resources_layout import discover_resources, resolve_resources_root
 
         resources_root = resolve_resources_root()
     except ImportError:
@@ -1201,8 +1201,8 @@ def write_catalog_json_to_path(
     if tracker_path is not None:
         _save_tracker_entries(tracker_path, tracker_out)
     if not quiet:
-        from catalog_sqlite import summarize_catalog_json_by_resource_type
-        from resources_layout import builtin_resource_types
+        from .catalog_sqlite import summarize_catalog_json_by_resource_type
+        from corpus.resources_layout import builtin_resource_types
 
         counts = summarize_catalog_json_by_resource_type(payload)
         print("Resources (by resource_type):", file=sys.stderr)
@@ -1221,7 +1221,7 @@ def ensure_catalog_json_from_corpus(
     - No catalog.json → LLM on extracted_text.md (requires ANTHROPIC_API_KEY).
     - catalog.json present → refresh from per-document classifier.json (no LLM).
     """
-    from catalog_sqlite import catalog_json_path
+    from .catalog_sqlite import catalog_json_path
 
     out = Path(catalog_json or catalog_json_path()).expanduser()
     missing = not out.is_file()

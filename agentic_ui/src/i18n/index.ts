@@ -4,7 +4,7 @@ import en from "./locales/en.json";
 import ko from "./locales/ko.json";
 import zh from "./locales/zh.json";
 
-export const LOCALE_STORAGE_KEY = "predsciquery.locale";
+export const LOCALE_STORAGE_KEY = "vera.locale";
 export const SUPPORTED_LOCALES = ["en", "ko", "zh"] as const;
 export type AppLocale = (typeof SUPPORTED_LOCALES)[number];
 

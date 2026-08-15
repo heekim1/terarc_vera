@@ -7,7 +7,7 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from auth_service import (
+from .auth_service import (
     auth_enabled,
     bearer_from_request,
     build_usage_dashboard,
@@ -20,7 +20,7 @@ from auth_service import (
     resolve_current_user,
     user_public,
 )
-from auth_store import UserRow
+from .auth_store import UserRow
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 

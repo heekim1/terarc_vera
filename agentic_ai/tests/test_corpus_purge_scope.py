@@ -10,10 +10,10 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from corpus_admin import delete_category, delete_resource_type
-from corpus_purge import purge_corpus_scope
+from corpus.corpus_admin import delete_category, delete_resource_type
+from corpus.corpus_purge import purge_corpus_scope
 from poster_pipeline import process_resources_incrementally
-from resources_layout import (
+from corpus.resources_layout import (
     CLASSIFIER_JSON_NAME,
     discover_tracker_groups_with_entries,
     tracker_filename_matches_embedding_profile,
@@ -92,7 +92,7 @@ def test_process_resources_incrementally_purges_orphan_category_trackers(
         removed_docs.append(document_id)
         return 2
 
-    monkeypatch.setattr("corpus_purge.purge_corpus_document_embeddings", fake_purge)
+    monkeypatch.setattr("corpus.corpus_purge.purge_corpus_document_embeddings", fake_purge)
 
     _docs, stats = process_resources_incrementally(
         str(root),
@@ -141,14 +141,14 @@ def test_purge_corpus_scope_removes_category_entries(tmp_path: Path, monkeypatch
     )
 
     monkeypatch.setattr(
-        "corpus_purge.purge_corpus_document_embeddings",
+        "corpus.corpus_purge.purge_corpus_document_embeddings",
         lambda *args, **kwargs: 4,
     )
     monkeypatch.setattr(
-        "corpus_purge.ensure_document_purged_from_chroma",
+        "corpus.corpus_purge.ensure_document_purged_from_chroma",
         lambda *args, **kwargs: 4,
     )
-    monkeypatch.setattr("corpus_purge._delete_chroma_where", lambda *a, **k: 0)
+    monkeypatch.setattr("corpus.corpus_purge._delete_chroma_where", lambda *a, **k: 0)
 
     stats = purge_corpus_scope(
         MagicMock(),
@@ -179,10 +179,10 @@ def test_delete_category_purges_and_removes_folder(tmp_path: Path, monkeypatch: 
     )
 
     os.environ["RESOURCES_ROOT"] = str(root)
-    monkeypatch.setattr("corpus_purge.purge_corpus_document_embeddings", lambda *a, **k: 1)
-    monkeypatch.setattr("corpus_purge.ensure_document_purged_from_chroma", lambda *a, **k: 1)
-    monkeypatch.setattr("corpus_purge._delete_chroma_where", lambda *a, **k: 0)
-    monkeypatch.setattr("corpus_reload.mark_corpus_reload", lambda: 0.0)
+    monkeypatch.setattr("corpus.corpus_purge.purge_corpus_document_embeddings", lambda *a, **k: 1)
+    monkeypatch.setattr("corpus.corpus_purge.ensure_document_purged_from_chroma", lambda *a, **k: 1)
+    monkeypatch.setattr("corpus.corpus_purge._delete_chroma_where", lambda *a, **k: 0)
+    monkeypatch.setattr("corpus.corpus_reload.mark_corpus_reload", lambda: 0.0)
     try:
         result = delete_category(rt, cat, agent_instance=MagicMock())
         assert result["removed_dir"] is True
@@ -207,8 +207,8 @@ def test_delete_resource_type_rejects_builtin(tmp_path: Path):
 def test_purge_orphaned_corpus_index_removed_custom_type(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    from catalog_sqlite import build_catalog_database, catalog_document_ids_in_scope
-    from corpus_purge import purge_orphaned_corpus_index
+    from catalog.catalog_sqlite import build_catalog_database, catalog_document_ids_in_scope
+    from corpus.corpus_purge import purge_orphaned_corpus_index
 
     root = tmp_path / "resources"
     root.mkdir()
@@ -254,12 +254,12 @@ def test_purge_orphaned_corpus_index_removed_custom_type(
 
     monkeypatch.setenv("RESOURCES_ROOT", str(root))
     monkeypatch.setenv("CATALOG_DIR", str(catalog_dir))
-    monkeypatch.setattr("corpus_purge.purge_corpus_document_embeddings", lambda *a, **k: 2)
+    monkeypatch.setattr("corpus.corpus_purge.purge_corpus_document_embeddings", lambda *a, **k: 2)
     monkeypatch.setattr(
-        "corpus_purge.ensure_document_purged_from_chroma",
+        "corpus.corpus_purge.ensure_document_purged_from_chroma",
         lambda agent, *, document_id, **kwargs: chroma_calls.append(document_id) or 1,
     )
-    monkeypatch.setattr("corpus_purge._delete_chroma_where", lambda *a, **k: 0)
+    monkeypatch.setattr("corpus.corpus_purge._delete_chroma_where", lambda *a, **k: 0)
 
     stats = purge_orphaned_corpus_index(MagicMock())
 
@@ -272,7 +272,7 @@ def test_purge_orphaned_corpus_index_removed_custom_type(
 def test_purge_corpus_scope_removes_catalog_and_chroma_without_tracker(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    from catalog_sqlite import (
+    from catalog.catalog_sqlite import (
         build_catalog_database,
         catalog_document_ids_in_scope,
     )
@@ -314,8 +314,8 @@ def test_purge_corpus_scope_removes_catalog_and_chroma_without_tracker(
         return 3
 
     monkeypatch.setenv("CATALOG_DIR", str(catalog_dir))
-    monkeypatch.setattr("corpus_purge.ensure_document_purged_from_chroma", fake_ensure)
-    monkeypatch.setattr("corpus_purge._delete_chroma_where", lambda *a, **k: 0)
+    monkeypatch.setattr("corpus.corpus_purge.ensure_document_purged_from_chroma", fake_ensure)
+    monkeypatch.setattr("corpus.corpus_purge._delete_chroma_where", lambda *a, **k: 0)
 
     stats = purge_corpus_scope(
         MagicMock(),

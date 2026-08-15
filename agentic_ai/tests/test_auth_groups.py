@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from auth_store import (
+from auth.auth_store import (
     create_group,
     create_local_user,
     delete_group,

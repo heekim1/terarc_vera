@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from typing import Callable, Optional
 
-from catalog_sqlite import get_catalog_dir
+from catalog.catalog_sqlite import get_catalog_dir
 
 RELOAD_STAMP_NAME = ".corpus_reload_stamp"
 _lock = threading.Lock()

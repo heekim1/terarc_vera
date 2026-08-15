@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-from corpus_reload import (
+from corpus.corpus_reload import (
     ensure_corpus_fresh,
     mark_corpus_reload,
     register_corpus_reload_hook,
@@ -14,9 +14,9 @@ from corpus_reload import (
 
 def test_ensure_corpus_fresh_invokes_hook_after_mark(tmp_path, monkeypatch):
     stamp = tmp_path / ".corpus_reload_stamp"
-    monkeypatch.setattr("corpus_reload.reload_stamp_path", lambda: stamp)
+    monkeypatch.setattr("corpus.corpus_reload.reload_stamp_path", lambda: stamp)
     # Reset module state
-    import corpus_reload as cr
+    import corpus.corpus_reload as cr
 
     cr._stamp_seen = 0.0
     cr._reload_hook = None

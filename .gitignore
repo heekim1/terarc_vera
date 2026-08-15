@@ -35,7 +35,8 @@ coverage/
 *.sqlite3
 *.log
 
-# Site-specific LLM pricing override (keep llm_pricing.default.json in git)
+# Site-specific LLM pricing override (keep usage/llm_pricing.default.json in git)
+agentic_ai/usage/llm_pricing.json
 agentic_ai/llm_pricing.json
 
 # Chroma / embedding state (local machine generated)

@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-from compute_chart import (
+from charts.compute_chart import (
     compute_attachment_chart,
     compute_attachment_charts,
     compute_catalog_chart,
@@ -15,7 +15,7 @@ from compute_chart import (
     looks_like_catalog_chart_request,
     looks_like_inline_chart_data,
 )
-from chart_spec import (
+from charts.chart_spec import (
     apply_top_n,
     extract_chart_specs_from_markdown,
     format_answer_from_chart,
@@ -23,7 +23,7 @@ from chart_spec import (
     is_chart_intent,
     normalize_chart_spec,
 )
-from chat_export_render import message_content_to_html, message_content_to_plain
+from chat.chat_export_render import message_content_to_html, message_content_to_plain
 
 
 def test_pasted_csv_does_not_hit_catalog():

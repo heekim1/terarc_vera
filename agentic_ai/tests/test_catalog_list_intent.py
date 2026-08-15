@@ -105,26 +105,6 @@ class TestCatalogListIntent(unittest.TestCase):
                 self.assertFalse(UnifiedDataAgent._wants_catalog_list(q))
                 self.assertFalse(UnifiedDataAgent._is_document_listing_query(q))
 
-    def test_benchmark_rubric_not_catalog_sql(self) -> None:
-        q = (
-            'in the given query "How was PredicineCARE used to monitor glioma via CSF cfDNA?", '
-            "the expected results should be like Methods from CCR brief. "
-            "Expected source: 47GliomaPredicineSCOREPredicineCARECSF_CCR2024. "
-            "Pass if answer cites: Ommaya reservoirs; 41/47 samples (87.2%). "
-            "which answer is better"
-        )
-        self.assertTrue(UnifiedDataAgent._is_answer_evaluation_question(q))
-        self.assertTrue(UnifiedDataAgent._is_catalog_evidence_question(q))
-        self.assertFalse(UnifiedDataAgent._wants_catalog_list(q))
-
-    def test_how_was_method_question_is_evidence(self) -> None:
-        q = (
-            "How was PredicineCARE and PredicineSCORE used to monitor glioma patients "
-            "via longitudinal cerebrospinal fluid cfDNA?"
-        )
-        self.assertTrue(UnifiedDataAgent._is_catalog_evidence_question(q))
-        self.assertFalse(UnifiedDataAgent._wants_catalog_list(q))
-
     def test_compared_does_not_trigger_comparative_mode(self) -> None:
         q = "tumor fraction decreased compared to pre-treatment samples"
         self.assertFalse(UnifiedDataAgent._is_comparative_query(q))

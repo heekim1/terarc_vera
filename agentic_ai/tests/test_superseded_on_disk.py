@@ -7,8 +7,8 @@ import os
 import tempfile
 from pathlib import Path
 
-from corpus_admin import list_resources_layout
-from resources_layout import (
+from corpus.corpus_admin import list_resources_layout
+from corpus.resources_layout import (
     CLASSIFIER_JSON_NAME,
     corpus_tracker_key,
     list_purged_on_disk_files,

@@ -1,6 +1,6 @@
 """Chat attachment helpers."""
 
-from chat_attachments import (
+from chat.chat_attachments import (
     is_attachment_direct_query,
     truncate_attachment_block_for_direct_llm,
 )

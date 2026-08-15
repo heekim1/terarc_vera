@@ -9,26 +9,26 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from corpus_admin import delete_uploaded_file
+from corpus.corpus_admin import delete_uploaded_file
 
 
 def test_delete_uploaded_file_removes_disk_and_purges(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr("corpus_reload.mark_corpus_reload", lambda: 0.0)
+    monkeypatch.setattr("corpus.corpus_reload.mark_corpus_reload", lambda: 0.0)
     monkeypatch.setattr(
-        "corpus_purge.purge_corpus_input_artifacts",
+        "corpus.corpus_purge.purge_corpus_input_artifacts",
         lambda *a, **k: {
             "removed_chunks": 3,
             "tracker_removed": 0,
             "out_dir_removed": True,
         },
     )
-    monkeypatch.setattr("corpus_purge.ensure_document_purged_from_chroma", lambda *a, **k: 1)
-    monkeypatch.setattr("corpus_purge.remove_tracker_keys", lambda tracked, keys: 0)
-    monkeypatch.setattr("corpus_purge._load_embedding_tracker", lambda path: {"version": 1, "files": {}})
-    monkeypatch.setattr("corpus_purge._save_embedding_tracker", lambda *a, **k: None)
-    monkeypatch.setattr("corpus_purge.clear_llm_cache", lambda: 0)
-    monkeypatch.setattr("corpus_purge.prune_orphan_catalog_scanned_paths", lambda root: 0)
-    monkeypatch.setattr("catalog_sqlite.delete_catalog_document_ids", lambda ids: len(ids))
+    monkeypatch.setattr("corpus.corpus_purge.ensure_document_purged_from_chroma", lambda *a, **k: 1)
+    monkeypatch.setattr("corpus.corpus_purge.remove_tracker_keys", lambda tracked, keys: 0)
+    monkeypatch.setattr("corpus.corpus_purge._load_embedding_tracker", lambda path: {"version": 1, "files": {}})
+    monkeypatch.setattr("corpus.corpus_purge._save_embedding_tracker", lambda *a, **k: None)
+    monkeypatch.setattr("corpus.corpus_purge.clear_llm_cache", lambda: 0)
+    monkeypatch.setattr("corpus.corpus_purge.prune_orphan_catalog_scanned_paths", lambda root: 0)
+    monkeypatch.setattr("catalog.catalog_sqlite.delete_catalog_document_ids", lambda ids: len(ids))
 
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp) / "resources"

@@ -4,8 +4,9 @@ Rates are USD per 1M tokens (input / output), loaded from a JSON file (not ``.en
 
 Load order (first existing file wins):
   1. ``LLM_PRICING_PATH`` if set and the file exists
-  2. ``agentic_ai/llm_pricing.json`` (site override; gitignored)
-  3. ``agentic_ai/llm_pricing.default.json`` (shipped defaults)
+  2. ``agentic_ai/usage/llm_pricing.json`` (site override; gitignored)
+  3. ``agentic_ai/llm_pricing.json`` (legacy site override; gitignored)
+  4. ``agentic_ai/usage/llm_pricing.default.json`` (shipped defaults)
 
 Stack ids like ``anthropic:sonnet`` resolve to the stack's ``chat_model`` via model_registry.
 """
@@ -23,8 +24,10 @@ from typing import Any, Dict, Optional, Tuple
 logger = logging.getLogger(__name__)
 
 _PACKAGE_DIR = Path(__file__).resolve().parent
+_APP_DIR = _PACKAGE_DIR.parent
 _DEFAULT_PRICING_FILE = _PACKAGE_DIR / "llm_pricing.default.json"
 _SITE_PRICING_FILE = _PACKAGE_DIR / "llm_pricing.json"
+_LEGACY_SITE_PRICING_FILE = _APP_DIR / "llm_pricing.json"
 
 # Last-resort rates if no JSON file can be loaded.
 _FALLBACK_RATES_USD_PER_M: Dict[str, Tuple[float, float]] = {
@@ -87,6 +90,8 @@ def resolve_pricing_file() -> Optional[Path]:
         logger.warning("LLM_PRICING_PATH set but file missing: %s", p)
     if _SITE_PRICING_FILE.is_file():
         return _SITE_PRICING_FILE
+    if _LEGACY_SITE_PRICING_FILE.is_file():
+        return _LEGACY_SITE_PRICING_FILE
     if _DEFAULT_PRICING_FILE.is_file():
         return _DEFAULT_PRICING_FILE
     return None

@@ -21,8 +21,8 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR.parent / ".env", override=True)
 load_dotenv(BASE_DIR / ".env", override=True)
 
-from auth_service import _hash_password  # noqa: E402
-from auth_store import auth_db_path, create_curator_local, init_auth_db  # noqa: E402
+from auth.auth_service import _hash_password  # noqa: E402
+from auth.auth_store import auth_db_path, create_curator_local, init_auth_db  # noqa: E402
 
 
 def main() -> int:

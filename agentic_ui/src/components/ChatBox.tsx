@@ -31,8 +31,8 @@ const MAX_ATTACH_BYTES = 50 * 1024 * 1024;
 const MAX_ATTACH_FILES = 10;
 const ATTACH_ACCEPT =
   ".pdf,.doc,.docx,.txt,.md,.csv,.tsv,.json,.xml,.yaml,.yml,.html,.htm,.rtf,.log";
-const STACK_STORAGE_KEY = "predsciquery.selectedStack";
-const CHAT_BUBBLE_WIDTH_KEY = "predsciquery.chatBubbleMaxWidth";
+const STACK_STORAGE_KEY = "vera.selectedStack";
+const CHAT_BUBBLE_WIDTH_KEY = "vera.chatBubbleMaxWidth";
 const DEFAULT_CHAT_BUBBLE_MAX_WIDTH = 75;
 const MIN_CHAT_BUBBLE_MAX_WIDTH = 55;
 const MAX_CHAT_BUBBLE_MAX_WIDTH = 95;
@@ -343,7 +343,7 @@ export default function ChatBox() {
   useEffect(() => {
     if (!userId) return;
     if (!activeRoomId) return;
-    localStorage.setItem(`predsciquery.activeRoom.${userId}`, activeRoomId);
+    localStorage.setItem(`vera.activeRoom.${userId}`, activeRoomId);
   }, [activeRoomId, userId]);
 
   const updateRoomMenuPosition = useCallback(() => {
@@ -490,7 +490,7 @@ export default function ChatBox() {
         setActiveRoomId("");
         setMessages([]);
       } else {
-        const savedActive = localStorage.getItem(`predsciquery.activeRoom.${userId}`) || "";
+        const savedActive = localStorage.getItem(`vera.activeRoom.${userId}`) || "";
         const preferred = savedActive || activeRoomId;
         const target = preferred && data.some((r) => r.id === preferred) ? preferred : data[0].id;
         await loadRoom(target);
@@ -739,7 +739,7 @@ export default function ChatBox() {
           await loadRoom(next);
         } else {
           setActiveRoomId("");
-          localStorage.removeItem(`predsciquery.activeRoom.${userId}`);
+          localStorage.removeItem(`vera.activeRoom.${userId}`);
         }
       }
     } catch (err) {

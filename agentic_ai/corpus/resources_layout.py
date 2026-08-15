@@ -388,7 +388,7 @@ def resolve_resources_root() -> Optional[str]:
     docker_default = Path("/app/resources")
     if docker_default.is_dir():
         return str(docker_default)
-    sibling = Path(__file__).resolve().parent.parent.parent / "terarc_vera_data" / "resources"
+    sibling = Path(__file__).resolve().parent.parent.parent.parent / "terarc_vera_data" / "resources"
     if sibling.is_dir():
         return str(sibling)
     return None
@@ -1206,24 +1206,102 @@ def corpus_input_needs_ingest(inp: CorpusInput) -> bool:
     return False
 
 
+def _pending_ingest_record(inp: CorpusInput) -> Dict[str, Any]:
+    parts = inp.abs_path.parts
+    cat_folder = parts[-3] if len(parts) >= 3 else inp.category
+    return {
+        "resource_type": inp.resource_type,
+        "category": cat_folder,
+        "filename": inp.abs_path.name,
+        "media_format": inp.media_format,
+        "document_id": inp.document_id,
+    }
+
+
+def _corpus_input_has_tracker_entry(inp: CorpusInput, tracker_keys: Set[str]) -> bool:
+    key = corpus_tracker_key(inp.resource_type, inp.category, str(inp.abs_path.resolve()))
+    return key in tracker_keys
+
+
+def _pending_file_still_on_disk(
+    resources_root: str,
+    resource_type: str,
+    category: str,
+    filename: str,
+) -> bool:
+    root = Path(resources_root)
+    for bucket in ("pdf", "png", "doc"):
+        if (root / resource_type / category / bucket / filename).is_file():
+            return True
+    return False
+
+
+def _active_job_pending_freeze(resources_root: str) -> List[Dict[str, Any]]:
+    """Files frozen on the current ingest job so they stay pending until it finishes."""
+    try:
+        from ingest_jobs.ingest_job_store import find_active_job
+    except Exception:
+        return []
+    try:
+        job = find_active_job()
+    except Exception:
+        return []
+    if not job:
+        return []
+    frozen = job.get("pending_files") or []
+    out: List[Dict[str, Any]] = []
+    for item in frozen:
+        if not isinstance(item, dict):
+            continue
+        rt = str(item.get("resource_type") or "").strip()
+        cat = str(item.get("category") or "").strip()
+        name = str(item.get("filename") or "").strip()
+        if not rt or not cat or not name:
+            continue
+        if not _pending_file_still_on_disk(resources_root, rt, cat, name):
+            continue
+        out.append(item)
+    return out
+
+
 def list_pending_ingest_files(resources_root: Optional[str] = None) -> List[Dict[str, Any]]:
-    """Active corpus files missing catalog metadata or superseded by a newer upload."""
+    """Active corpus files that are not fully ingested yet.
+
+    A file stays pending until extract is current *and* an embedding tracker
+    records it. While a global ingest job is queued/running, files frozen on
+    that job stay pending even after extract artifacts appear mid-job.
+    """
     root_s = resources_root or resolve_resources_root()
     if not root_s:
         return []
+    tracker_keys = load_all_corpus_tracker_keys(root_s)
     pending: List[Dict[str, Any]] = []
+    seen: Set[Tuple[str, str, str]] = set()
     for inp in discover_resources(root_s, active_only=True):
-        if not corpus_input_needs_ingest(inp):
+        if not corpus_input_needs_ingest(inp) and _corpus_input_has_tracker_entry(
+            inp, tracker_keys
+        ):
             continue
-        parts = inp.abs_path.parts
-        cat_folder = parts[-3] if len(parts) >= 3 else inp.category
+        rec = _pending_ingest_record(inp)
+        key = (str(rec["resource_type"]), str(rec["category"]), str(rec["filename"]))
+        seen.add(key)
+        pending.append(rec)
+    for item in _active_job_pending_freeze(root_s):
+        key = (
+            str(item.get("resource_type") or ""),
+            str(item.get("category") or ""),
+            str(item.get("filename") or ""),
+        )
+        if key in seen:
+            continue
+        seen.add(key)
         pending.append(
             {
-                "resource_type": inp.resource_type,
-                "category": cat_folder,
-                "filename": inp.abs_path.name,
-                "media_format": inp.media_format,
-                "document_id": inp.document_id,
+                "resource_type": key[0],
+                "category": key[1],
+                "filename": key[2],
+                "media_format": item.get("media_format") or "",
+                "document_id": item.get("document_id") or "",
             }
         )
     return pending
@@ -1486,7 +1564,7 @@ def build_classifier_catalog_item(
     if use_llm is None:
         use_llm = ingest_classifier_use_llm()
     if use_llm:
-        from corpus_catalog_scanner import build_catalog_record_for_corpus_input
+        from catalog.corpus_catalog_scanner import build_catalog_record_for_corpus_input
 
         return build_catalog_record_for_corpus_input(inp, use_llm=True).to_json_dict()
     return catalog_item_from_corpus_input(inp)

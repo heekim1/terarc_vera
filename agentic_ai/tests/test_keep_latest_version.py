@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from resources_layout import (
+from corpus.resources_layout import (
     CorpusInput,
     filename_version_sort_key,
     logical_document_series,

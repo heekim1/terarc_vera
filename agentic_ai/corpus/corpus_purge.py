@@ -259,7 +259,7 @@ def purge_corpus_input_artifacts(
     """
     Drop one corpus document from Chroma (all profiles), optional tracker dicts, and out/.
     """
-    from resources_layout import corpus_tracker_key
+    from .resources_layout import corpus_tracker_key
 
     path = str(inp.abs_path.resolve())
     key = tracker_key or corpus_tracker_key(inp.resource_type, inp.category, path)
@@ -317,7 +317,7 @@ def purge_orphan_tracker_entries(
     """
     Remove tracker rows whose source file is gone, or that belong to a superseded version series.
     """
-    from resources_layout import filename_has_version_suffix, logical_document_series
+    from .resources_layout import filename_has_version_suffix, logical_document_series
 
     active = active_tracker_keys or set()
     active_series: Dict[tuple[str, str], str] = {}
@@ -547,7 +547,7 @@ def purge_corpus_scope(
     Remove all Chroma chunks, tracker rows, and out/ artifacts for a resource
     type or a single category within it.
     """
-    from resources_layout import iter_tracker_paths_for_bucket
+    from .resources_layout import iter_tracker_paths_for_bucket
 
     root = (resources_root or "").strip()
     if not root:
@@ -560,7 +560,7 @@ def purge_corpus_scope(
     purged_items: List[Dict[str, Any]] = []
     tracker_files_updated = 0
 
-    from catalog_sqlite import (
+    from catalog.catalog_sqlite import (
         catalog_document_ids_in_scope,
         delete_catalog_documents_scope,
         remove_catalog_json_scope,
@@ -634,7 +634,7 @@ def _purge_tracker_file_orphans(
     tracker_path: Path,
     embedding_profiles: Optional[List[str]] = None,
 ) -> List[Dict[str, Any]]:
-    from resources_layout import media_bucket_from_tracker_filename, resource_type_from_tracker_keys
+    from .resources_layout import media_bucket_from_tracker_filename, resource_type_from_tracker_keys
 
     media_bucket = media_bucket_from_tracker_filename(tracker_path.name)
     if not media_bucket:
@@ -664,13 +664,13 @@ def _purge_tracker_file_orphans(
 
 
 def _find_orphan_catalog_document_ids(resources_root: str) -> List[str]:
-    from catalog_sqlite import (
+    from catalog.catalog_sqlite import (
         catalog_distinct_resource_types,
         catalog_document_ids_in_scope,
         catalog_source_path_local,
         iter_catalog_document_rows,
     )
-    from resources_layout import builtin_resource_types, list_resource_type_dirs
+    from .resources_layout import builtin_resource_types, list_resource_type_dirs
 
     on_disk_types = set(list_resource_type_dirs(resources_root))
     root = Path(resources_root)
@@ -709,7 +709,7 @@ def _find_orphan_catalog_document_ids(resources_root: str) -> List[str]:
 
 def prune_orphan_catalog_scanned_paths(resources_root: str) -> int:
     """Drop .catalog_scanned_file.json rows whose source files no longer exist."""
-    from catalog_sqlite import catalog_json_path, catalog_source_path_local
+    from catalog.catalog_sqlite import catalog_json_path, catalog_source_path_local
 
     tracker_path = Path(catalog_json_path()).with_name(".catalog_scanned_file.json")
     if not tracker_path.is_file():
@@ -738,7 +738,7 @@ def prune_orphan_catalog_scanned_paths(resources_root: str) -> int:
 
 
 def _llm_cache_db_path() -> Path:
-    return Path(__file__).resolve().parent / ".langchain_cache.db"
+    return Path(__file__).resolve().parent.parent / ".langchain_cache.db"
 
 
 def llm_cache_terms_for_document(
@@ -753,7 +753,7 @@ def llm_cache_terms_for_document(
     Deleting FAQ_v2.0b must also invalidate rows that only mention FAQ_v1.0b /
     Predicine_Bioinformatics_FAQ, otherwise stale Q&A survives re-ingest.
     """
-    from resources_layout import logical_document_series
+    from .resources_layout import logical_document_series
 
     terms: List[str] = []
     for raw in (document_id, filename, source_path):
@@ -851,11 +851,11 @@ def purge_orphaned_corpus_index(agent_instance: Any) -> Dict[str, Any]:
     Remove stale tracker rows, Chroma chunks, and catalog entries whose source
     files or resource folders no longer exist on disk (e.g. after a manual delete).
     """
-    from catalog_sqlite import (
+    from catalog.catalog_sqlite import (
         catalog_distinct_resource_types,
         delete_catalog_document_ids,
     )
-    from resources_layout import (
+    from .resources_layout import (
         builtin_resource_types,
         list_resource_type_dirs,
         resolve_resources_root,

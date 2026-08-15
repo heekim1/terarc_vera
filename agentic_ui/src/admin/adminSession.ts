@@ -25,9 +25,9 @@ export type AdminTokenPair = {
   user: AdminUser;
 };
 
-const ACCESS_KEY = "predsciquery.admin.access";
-const REFRESH_KEY = "predsciquery.admin.refresh";
-const USER_KEY = "predsciquery.admin.user";
+const ACCESS_KEY = "vera.admin.access";
+const REFRESH_KEY = "vera.admin.refresh";
+const USER_KEY = "vera.admin.user";
 
 export function getAdminAccess(): string | null {
   return sessionStorage.getItem(ACCESS_KEY);

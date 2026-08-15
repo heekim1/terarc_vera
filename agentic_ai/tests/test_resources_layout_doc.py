@@ -7,7 +7,7 @@ import os
 import tempfile
 from pathlib import Path
 
-from resources_layout import (
+from corpus.resources_layout import (
     CLASSIFIER_JSON_NAME,
     create_category_dirs,
     discover_resources,
@@ -51,7 +51,7 @@ def test_discover_resources_finds_docx_files():
 
 
 def test_stem_document_id_keeps_hangul_and_cjk():
-    from resources_layout import safe_document_id_from_name
+    from corpus.resources_layout import safe_document_id_from_name
 
     assert safe_document_id_from_name("1-01창세기.pdf") == "1-01창세기"
     assert safe_document_id_from_name("1-02출애굽기.pdf") == "1-02출애굽기"

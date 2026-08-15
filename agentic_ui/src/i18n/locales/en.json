@@ -360,6 +360,8 @@
     "purging": "Purging…",
     "runIngest": "Run ingest",
     "ingestRunning": "Ingest running…",
+    "ingestAlreadyRunning": "Ingest is already running. Wait for it to finish — you cannot start another ingest for a different resource type or category.",
+    "ingestBusyHint": "One ingest at a time for the whole corpus. Other resource types and categories must wait until it finishes.",
     "confirmPurgeOrphans": "Purge orphaned index entries? This removes vectors/catalog rows for files no longer on disk.",
     "ingestStarted": "Ingest started.",
     "ingestCompleted": "Ingest completed.",

@@ -3,8 +3,9 @@ import logging
 import os
 import shutil
 import sys
+import time
 
-from catalog_sqlite import (
+from catalog.catalog_sqlite import (
     catalog_json_path,
     ensure_catalog_database_from_json,
     load_catalog_json,
@@ -12,7 +13,7 @@ from catalog_sqlite import (
     ordered_catalog_resource_types,
     summarize_catalog_json_by_resource_type,
 )
-from corpus_catalog_scanner import ensure_catalog_json_from_corpus
+from catalog.corpus_catalog_scanner import ensure_catalog_json_from_corpus
 from model_registry import (
     EMBEDDING_PROFILES,
     EXTRACT_TRACKER_PROFILE,
@@ -21,12 +22,50 @@ from model_registry import (
     ingest_profiles_to_run,
     normalize_embedding_profile,
 )
-from resources_layout import embedding_tracker_filename
+from corpus.resources_layout import embedding_tracker_filename, list_pending_ingest_files
 
 from agent import UnifiedDataAgent
 from server import _RESOURCES_ROOT, _load_resources_incrementally
 
-ingest_logger = logging.getLogger("predsciquery.ingest")
+ingest_logger = logging.getLogger("vera.ingest")
+
+_INGEST_SLOT_JOB_ENV = "INGEST_SLOT_JOB_ID"
+_INGEST_SLOT_OWNED_ENV = "INGEST_SLOT_OWNED"
+
+
+def _occupy_ingest_slot(message: str) -> str:
+    """Claim the single global ingest slot unless this process already owns it."""
+    existing = (os.getenv(_INGEST_SLOT_JOB_ENV) or "").strip()
+    if existing:
+        return existing
+    from ingest_jobs.ingest_job_store import claim_ingest_job
+
+    job_id = f"cli-{os.getpid()}-{int(time.time())}"
+    busy = claim_ingest_job(
+        job_id,
+        status="running",
+        message=message,
+        pid=os.getpid(),
+        pending_files=list_pending_ingest_files(),
+    )
+    if busy:
+        raise RuntimeError(
+            f"Ingest already in progress (job {busy.get('id')}). "
+            "Wait for it to finish before starting another — ingest is global, "
+            "not per resource type or category."
+        )
+    os.environ[_INGEST_SLOT_OWNED_ENV] = job_id
+    os.environ[_INGEST_SLOT_JOB_ENV] = job_id
+    return job_id
+
+
+def _release_owned_ingest_slot(job_id: str, *, status: str, message: str) -> None:
+    if (os.getenv(_INGEST_SLOT_OWNED_ENV) or "") != job_id:
+        return
+    from ingest_jobs.ingest_job_store import write_job
+
+    write_job(job_id, status=status, message=message, finished_at=time.time())  # type: ignore[arg-type]
+    os.environ.pop(_INGEST_SLOT_OWNED_ENV, None)
 
 
 def _ensure_stdout_logging() -> None:
@@ -34,7 +73,7 @@ def _ensure_stdout_logging() -> None:
     level_name = os.getenv("LOG_LEVEL", "INFO").upper()
     level = getattr(logging, level_name, logging.INFO)
     fmt = logging.Formatter("%(asctime)s %(levelname)s [%(name)s] %(message)s")
-    log = logging.getLogger("predsciquery.ingest")
+    log = logging.getLogger("vera.ingest")
     log.setLevel(level)
     # Avoid duplicate records via root handlers.
     log.propagate = False
@@ -191,6 +230,25 @@ def run_ingest(
         print(msg, flush=True)
         ingest_logger.info(msg)
         return profiles
+    slot_id = _occupy_ingest_slot("CLI ingest running…")
+    try:
+        result = _run_ingest_body(profiles, agent=agent)
+        _release_owned_ingest_slot(
+            slot_id,
+            status="completed",
+            message=f"Ingest completed for profile(s): {', '.join(result)}",
+        )
+        return result
+    except Exception as exc:
+        _release_owned_ingest_slot(slot_id, status="failed", message=str(exc))
+        raise
+
+
+def _run_ingest_body(
+    profiles: list[str],
+    *,
+    agent: UnifiedDataAgent | None = None,
+) -> list[str]:
     ingest_logger.info(
         "Ingest started — profile(s): %s (resources=%s)",
         ", ".join(profiles),
@@ -281,7 +339,7 @@ def run_ingest(
         else:
             ingest_logger.warning(
                 "catalog.json missing at %s — run ingest with ANTHROPIC_API_KEY or "
-                "corpus_catalog_scanner.py after extracted_text.md exists.",
+                "python -m catalog.corpus_catalog_scanner after extracted_text.md exists.",
                 catalog_json,
             )
     elif has_resources:
@@ -305,7 +363,7 @@ def run_ingest(
     log_catalog_resource_counts()
 
     if corpus_changed:
-        from corpus_purge import clear_llm_cache
+        from corpus.corpus_purge import clear_llm_cache
 
         cleared = clear_llm_cache()
         ingest_logger.info(
@@ -375,7 +433,7 @@ def reextract_one_pdf(
     still applies when INGEST_PDF_OCR_ZOOM_ESCALATE=true (thin extract quality).
     """
     _ensure_stdout_logging()
-    from resources_layout import (
+    from corpus.resources_layout import (
         discover_resources,
         embedding_tracker_filename,
         media_tracker_bucket,
@@ -547,15 +605,37 @@ def main() -> None:
             os.environ["POSTER_PDF_ZOOM"] = str(args.ocr_zoom)
         zoom = args.ocr_zoom if args.ocr_zoom is not None else resolve_ingest_pdf_ocr_zoom()
         profile = None if args.extract_only else args.embedding_profile
-        reextract_one_pdf(
-            args.pdf,
-            ocr_zoom=zoom,
-            embedding_profile=profile,
-            extract_only=args.extract_only,
-        )
+        try:
+            slot_id = _occupy_ingest_slot("CLI PDF re-extract running…")
+        except RuntimeError as exc:
+            if "already in progress" in str(exc).lower():
+                print(str(exc), file=sys.stderr)
+                raise SystemExit(1) from exc
+            raise
+        try:
+            reextract_one_pdf(
+                args.pdf,
+                ocr_zoom=zoom,
+                embedding_profile=profile,
+                extract_only=args.extract_only,
+            )
+            _release_owned_ingest_slot(
+                slot_id,
+                status="completed",
+                message="PDF re-extract completed",
+            )
+        except Exception as exc:
+            _release_owned_ingest_slot(slot_id, status="failed", message=str(exc))
+            raise
         return
 
-    run_ingest(args.embedding_profile)
+    try:
+        run_ingest(args.embedding_profile)
+    except RuntimeError as exc:
+        if "already in progress" in str(exc).lower():
+            print(str(exc), file=sys.stderr)
+            raise SystemExit(1) from exc
+        raise
 
 
 if __name__ == "__main__":

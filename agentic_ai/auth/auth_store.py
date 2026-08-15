@@ -23,7 +23,7 @@ def auth_db_path() -> str:
     raw = (os.getenv("AUTH_DB_PATH") or "").strip()
     if raw:
         return raw
-    base = Path(__file__).resolve().parent
+    base = Path(__file__).resolve().parent.parent
     return str(base / AUTH_DB_NAME)
 
 
@@ -1139,7 +1139,7 @@ def usage_dashboard_data(
         ).fetchall()
         by_model = [_usage_row_dict(r, include_model=True) for r in by_model_rows]
 
-        from llm_pricing import attach_cost_estimate, sum_estimated_costs
+        from usage.llm_pricing import attach_cost_estimate, sum_estimated_costs
 
         by_model = [attach_cost_estimate(row) for row in by_model]
         totals = dict(totals)
@@ -1452,7 +1452,7 @@ def list_group_ids_for_user(user_id: str) -> List[str]:
 
 def list_corpus_scopes_for_groups(group_ids: List[str]) -> List[Any]:
     """Return CorpusScope-like objects for the union of group scopes."""
-    from corpus_acl import CorpusScope
+    from corpus.corpus_acl import CorpusScope
 
     if not group_ids:
         return []

@@ -14,9 +14,10 @@ import bcrypt
 import jwt
 from fastapi import HTTPException, Request
 
-from auth_idp import claims_to_profile, validate_entra_external_id_token, validate_entra_work_id_token
-from auth_store import (
+from .auth_idp import claims_to_profile, validate_entra_external_id_token, validate_entra_work_id_token
+from .auth_store import (
     UserRow,
+    auth_db_path,
     create_local_user,
     get_password_hash,
     get_user_by_email,
@@ -38,9 +39,9 @@ from auth_store import (
     usage_dashboard_data,
     usage_summary_for_user,
 )
-from usage_ranges import resolve_usage_range
+from usage.usage_ranges import resolve_usage_range
 
-logger = logging.getLogger("predsciquery.auth")
+logger = logging.getLogger("vera.auth")
 
 JWT_ALG = "HS256"
 
@@ -225,7 +226,7 @@ def user_public_admin(user: UserRow) -> Dict[str, Any]:
 
 
 def group_public(group) -> Dict[str, Any]:
-    from auth_store import list_group_corpus_scopes
+    from .auth_store import list_group_corpus_scopes
 
     return {
         "id": group.id,
@@ -307,7 +308,7 @@ def refresh_tokens(refresh: str) -> Dict[str, Any]:
     if len(parts) != 2:
         raise HTTPException(status_code=401, detail="Invalid refresh token format.")
     token_id, raw = parts[0], parts[1]
-    from auth_store import get_refresh_row  # local import
+    from .auth_store import get_refresh_row  # local import
 
     row = get_refresh_row(token_id)
     if not row:
@@ -476,12 +477,12 @@ def startup_auth() -> None:
             "AUTH_ENABLED but JWT_SECRET_KEY is unset — set a strong secret in production."
         )
     else:
-        logger.info("Auth database ready at %s (enabled=%s)", __import__("auth_store").auth_db_path(), auth_enabled())
+        logger.info("Auth database ready at %s (enabled=%s)", auth_db_path(), auth_enabled())
     try:
-        from token_usage_backfill import backfill_token_usage_from_chat_rooms
+        from usage.token_usage_backfill import backfill_token_usage_from_chat_rooms
 
         chat_root = os.getenv("CHAT_ROOMS_ROOT") or os.path.join(
-            os.path.dirname(os.path.abspath(__file__)), "chat_rooms"
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "chat_rooms"
         )
         backfill_token_usage_from_chat_rooms(chat_root)
     except Exception as exc:

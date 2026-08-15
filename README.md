@@ -431,7 +431,7 @@ Clients pass `stack_id` (preferred) or legacy `model` + `embedding_profile`. `Un
 | `catalog_sqlite.py` | JSON → SQLite, table docs for SQL agent |
 | `corpus_catalog_scanner.py` | Build/refresh `catalog.json` |
 | `model_registry.py` | Stacks, profiles, Chroma paths |
-| `auth_*.py` / `admin_routes.py` | Users, JWT, usage logging, admin API |
+| `auth/` / `admin/` | Users, JWT, usage logging, admin API |
 | `agent_middleware_guardrails.py` | Pre-model input guard (injection / policy) |
 | `pdf_extract/` | AI/light extract, figures, tables, flyer OCR |
 
@@ -441,7 +441,7 @@ Clients pass `stack_id` (preferred) or legacy `model` + `embedding_profile`. `Un
 - **Auth:** MSAL (Entra / B2C) + email login; `authFetch` attaches Bearer token; profile sent as `X-User-Display-Name` / `X-User-Email`.
 - **i18n:** English / Korean / Simplified Chinese via `react-i18next` (`src/i18n/locales/`). Language switcher on login, chat header, and admin; preference stored in `localStorage` and sent as `locale` on chat/query so answers match the UI language. Corpus files stay as ingested.
 - **Links:** answers use `/source-file?name=…` or `document_id=…`; UI linkifies `**file.pdf**` and markdown source lines.
-- **Admin:** separate `/admin` app and session (`admin_routes.py`).
+- **Admin:** separate `/admin` app and session (`admin/admin_routes.py`).
 
 ### Security and operations
 
@@ -497,15 +497,16 @@ CHROMA_TO_RAM_WARN_RATIO=0.5
 CHROMA_TO_RAM_CRITICAL_RATIO=0.8
 ```
 
-**LLM pricing / token cost estimates (Usage dashboard):** `/admin` → Usage aggregates billed `input_tokens` / `output_tokens` by model and multiplies them by per-model rates to show estimated USD. Rates are **not** set in `.env` as JSON blobs — they come from a pricing file loaded by `agentic_ai/llm_pricing.py`.
+**LLM pricing / token cost estimates (Usage dashboard):** `/admin` → Usage aggregates billed `input_tokens` / `output_tokens` by model and multiplies them by per-model rates to show estimated USD. Rates are **not** set in `.env` as JSON blobs — they come from a pricing file loaded by `agentic_ai/usage/llm_pricing.py`.
 
 **Units:** `input` and `output` are USD per **1M tokens**.
 
 **File resolution** (first existing file wins; that file is the full rate table):
 
 1. `LLM_PRICING_PATH` — absolute/relative path env var, if set and the file exists  
-2. `agentic_ai/llm_pricing.json` — optional site override (gitignored; preferred for deploys)  
-3. `agentic_ai/llm_pricing.default.json` — shipped defaults committed with the repo  
+2. `agentic_ai/usage/llm_pricing.json` — optional site override (gitignored; preferred for deploys)  
+3. `agentic_ai/llm_pricing.json` — legacy site override (gitignored)  
+4. `agentic_ai/usage/llm_pricing.default.json` — shipped defaults committed with the repo  
 
 ```bash
 # Optional: point at a deploy-specific pricing file (e.g. outside the image)
@@ -525,7 +526,7 @@ LLM_PRICING_PATH=/app/Auth/llm_pricing.json
 **Customize without editing the default file:**
 
 ```bash
-cp agentic_ai/llm_pricing.default.json agentic_ai/llm_pricing.json
+cp agentic_ai/usage/llm_pricing.default.json agentic_ai/usage/llm_pricing.json
 # edit llm_pricing.json, then restart the API
 ```
 
@@ -1085,7 +1086,7 @@ docker compose -f docker-compose_dev.yml up -d --build agentic-ai
 
 ### 2. Generate `catalog.json`
 
-From the repo, use **`agentic_ai/corpus_catalog_scanner.py`**. It scans:
+From the repo, use **`python -m catalog.corpus_catalog_scanner`** (from `agentic_ai/`). It scans:
 
 - **`resources/`** (Publication, Poster, Flyer category trees) when mounted, and
 - legacy **`Publications/`** / **`Flyers/`** roots if you pass `--publications-root` / `--flyers-root`.
@@ -1096,7 +1097,7 @@ Each row includes `document_id`, `source_path`, `title`, `year`, authors, organi
 
 ```bash
 docker compose -f docker-compose_dev.yml exec agentic-ai \
-  python corpus_catalog_scanner.py -o /app/Catalog/catalog.json
+  python -m catalog.corpus_catalog_scanner -o /app/Catalog/catalog.json
 ```
 
 **Automatic policy** (when `-o` points at a file): if **`catalog.json` is missing**, the scanner uses **LLM on `extracted_text.md`** (classifier.json prefill when present). If **`catalog.json` already exists**, it **collects from `classifier.json`** only (no extra Anthropic calls). Override with `--force-llm` or `--from-classifier`.
@@ -1109,11 +1110,11 @@ docker compose -f docker-compose_dev.yml exec agentic-ai python ingest.py
 
 # Manual first-time catalog (no catalog.json yet) — same as ingest’s missing-catalog path
 docker compose -f docker-compose_dev.yml exec agentic-ai \
-  python corpus_catalog_scanner.py -o /app/Catalog/catalog.json
+  python -m catalog.corpus_catalog_scanner -o /app/Catalog/catalog.json
 
 # Force full LLM re-scan even when catalog.json exists
 docker compose -f docker-compose_dev.yml exec agentic-ai \
-  python corpus_catalog_scanner.py --force-llm -o /app/Catalog/catalog.json
+  python -m catalog.corpus_catalog_scanner --force-llm -o /app/Catalog/catalog.json
 ```
 
 **Local (host paths), from `agentic_ai/`:**
@@ -1122,7 +1123,7 @@ docker compose -f docker-compose_dev.yml exec agentic-ai \
 cd agentic_ai
 export ANTHROPIC_API_KEY=...   # required unless --no-llm
 export CATALOG_DIR=../terarc_vera_data/Catalog
-python corpus_catalog_scanner.py -o "$CATALOG_DIR/catalog.json"
+python -m catalog.corpus_catalog_scanner -o "$CATALOG_DIR/catalog.json"
 ```
 
 Optional: copy a generated file from the repo root:
@@ -1131,7 +1132,7 @@ Optional: copy a generated file from the repo root:
 cp catalog.json terarc_vera_data/Catalog/catalog.json
 ```
 
-**Manual fixes:** edit `catalog.json`, or add `<stem>.meta.yaml` next to a PDF and re-run the scanner (sidecar overrides LLM fields). See `corpus_catalog_scanner.py --help`.
+**Manual fixes:** edit `catalog.json`, or add `<stem>.meta.yaml` next to a PDF and re-run the scanner (sidecar overrides LLM fields). See `python -m catalog.corpus_catalog_scanner --help`.
 
 ### 3. Build `catalog.sqlite` from `catalog.json`
 
@@ -1144,10 +1145,10 @@ cd agentic_ai
 conda activate predsciquery   # or your venv
 
 # Defaults: $CATALOG_DIR/catalog.json → $CATALOG_DIR/catalog.sqlite
-python catalog_sqlite.py
+python -m catalog.catalog_sqlite
 
 # Explicit paths (host example)
-python catalog_sqlite.py \
+python -m catalog.catalog_sqlite \
   --json-path /Users/users/Desktop/terarc_vera_data/Catalog/catalog.json \
   --sqlite-path /Users/users/Desktop/terarc_vera_data/Catalog/catalog.sqlite \
   --overwrite
@@ -1159,7 +1160,7 @@ Short flags: `-j` / `--json-path`, `-o` / `--sqlite-path`, `-f` / `--overwrite`.
 
 ```bash
 docker compose -f docker-compose_dev.yml exec agentic-ai \
-  python catalog_sqlite.py -j /app/Catalog/catalog.json -o /app/Catalog/catalog.sqlite -f
+  python -m catalog.catalog_sqlite -j /app/Catalog/catalog.json -o /app/Catalog/catalog.sqlite -f
 ```
 
 Without `--overwrite`, an existing non-empty `catalog.sqlite` is left unchanged (ingest behaves the same way).
@@ -1174,7 +1175,7 @@ docker compose -f docker-compose_dev.yml exec agentic-ai python ingest.py
 
 ```bash
 rm -f terarc_vera_data/Catalog/catalog.sqlite terarc_vera_data/Catalog/catalog.sqlite-*
-python catalog_sqlite.py -j ../terarc_vera_data/Catalog/catalog.json \
+python -m catalog.catalog_sqlite -j ../terarc_vera_data/Catalog/catalog.json \
   -o ../terarc_vera_data/Catalog/catalog.sqlite --overwrite
 ```
 
@@ -1183,11 +1184,11 @@ python catalog_sqlite.py -j ../terarc_vera_data/Catalog/catalog.json \
 ```bash
 # 1) After corpus text exists under resources/ (ingest once, or copy extracted_text.md trees)
 docker compose -f docker-compose_dev.yml exec agentic-ai \
-  python corpus_catalog_scanner.py -o /app/Catalog/catalog.json
+  python -m catalog.corpus_catalog_scanner -o /app/Catalog/catalog.json
 
 # 2) JSON → SQLite
 docker compose -f docker-compose_dev.yml exec agentic-ai \
-  python catalog_sqlite.py -j /app/Catalog/catalog.json -o /app/Catalog/catalog.sqlite --overwrite
+  python -m catalog.catalog_sqlite -j /app/Catalog/catalog.json -o /app/Catalog/catalog.sqlite --overwrite
 
 # 3) Start or restart API (entrypoint ingest will skip catalog if sqlite already exists)
 docker compose -f docker-compose_dev.yml up -d agentic-ai
@@ -1208,7 +1209,7 @@ WHERE year = 2024 AND UPPER(category) LIKE '%AACR-2024%' AND resource_type = 'Po
 ORDER BY (year IS NULL), year DESC, title;
 ```
 
-Table docs for the model are in `agentic_ai/catalog_sqlite.py` (`CATALOG_TABLE_DOCUMENTATION`).
+Table docs for the model are in `agentic_ai/catalog/catalog_sqlite.py` (`CATALOG_TABLE_DOCUMENTATION`).
 
 ## Runtime Data Paths (Docker)
 

@@ -226,7 +226,7 @@ export const FALLBACK_STACKS: ModelStackInfo[] = [
   },
 ];
 
-const STACK_STORAGE_KEY = "predsciquery.selectedStack";
+const STACK_STORAGE_KEY = "vera.selectedStack";
 
 export function defaultStackId(stacks: ModelStackInfo[]): string {
   const saved =

@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import UploadFile
 
-from resources_layout import (
+from .resources_layout import (
     builtin_resource_types,
     _MEDIA_EXTS_IMAGE,
     _MEDIA_EXTS_PDF,
@@ -249,8 +249,8 @@ def _purge_scope_and_remove_dir(
     category: Optional[str],
     target_dir: Path,
 ) -> Dict[str, Any]:
-    from corpus_purge import purge_corpus_scope
-    from corpus_reload import mark_corpus_reload
+    from .corpus_purge import purge_corpus_scope
+    from .corpus_reload import mark_corpus_reload
 
     purge_stats = purge_corpus_scope(
         agent_instance,
@@ -273,8 +273,8 @@ def _purge_scope_and_remove_dir(
 
 
 def purge_orphaned_index(*, agent_instance: Any) -> Dict[str, Any]:
-    from corpus_purge import purge_orphaned_corpus_index
-    from corpus_reload import mark_corpus_reload
+    from .corpus_purge import purge_orphaned_corpus_index
+    from .corpus_reload import mark_corpus_reload
 
     stats = purge_orphaned_corpus_index(agent_instance)
     mark_corpus_reload()
@@ -333,8 +333,8 @@ def delete_uploaded_file(
     agent_instance: Any,
 ) -> Dict[str, Any]:
     """Delete one uploaded file and purge its ingest index (Chroma, tracker, catalog, out/)."""
-    from catalog_sqlite import delete_catalog_document_ids
-    from corpus_purge import (
+    from catalog.catalog_sqlite import delete_catalog_document_ids
+    from .corpus_purge import (
         _load_embedding_tracker,
         _save_embedding_tracker,
         clear_llm_cache,
@@ -343,9 +343,9 @@ def delete_uploaded_file(
         purge_corpus_input_artifacts,
         remove_tracker_keys,
     )
-    from corpus_reload import mark_corpus_reload
+    from .corpus_reload import mark_corpus_reload
     from model_registry import EMBEDDING_PROFILES, EXTRACT_TRACKER_PROFILE
-    from resources_layout import (
+    from .resources_layout import (
         corpus_input_for_media_file,
         corpus_tracker_key,
         iter_tracker_paths_for_bucket,
@@ -447,7 +447,7 @@ def set_category_lock(resource_type: str, category: str, *, locked: bool) -> Dic
     rt = validate_resource_type(resource_type)
     cat = validate_category_name(category)
     set_category_admin_locked(root, rt, cat, locked=locked)
-    from corpus_reload import mark_corpus_reload
+    from .corpus_reload import mark_corpus_reload
 
     mark_corpus_reload()
     return {
@@ -467,7 +467,7 @@ def set_resource_type_lock(resource_type: str, *, locked: bool) -> Dict[str, Any
     if not (Path(root) / rt).is_dir():
         raise ValueError(f"resource type not found: {rt}")
     set_resource_type_admin_locked(root, rt, locked=locked)
-    from corpus_reload import mark_corpus_reload
+    from .corpus_reload import mark_corpus_reload
 
     mark_corpus_reload()
     return {

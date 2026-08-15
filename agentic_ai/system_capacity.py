@@ -29,7 +29,7 @@ def _data_roots() -> Dict[str, Path]:
     """Logical data mounts (may share one parent host volume)."""
     app = _app_dir()
     from model_registry import chroma_base_dir
-    from resources_layout import resolve_resources_root
+    from corpus.resources_layout import resolve_resources_root
 
     resources = resolve_resources_root()
     chroma = chroma_base_dir(str(app))

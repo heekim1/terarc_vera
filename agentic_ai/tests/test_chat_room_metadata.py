@@ -42,7 +42,7 @@ def test_chat_message_record_from_stored_includes_metadata():
     assert record.token_usage.total_tokens == 15
 
 
-@patch("auth_store.get_token_usage_by_source_key")
+@patch("auth.auth_store.get_token_usage_by_source_key")
 def test_hydrate_assistant_message_metadata_from_billing(mock_lookup):
     mock_lookup.return_value = {
         "input_tokens": 100,
@@ -68,7 +68,7 @@ def test_hydrate_assistant_message_metadata_from_billing(mock_lookup):
     mock_lookup.assert_called_once_with("chat:room-1:msg1")
 
 
-@patch("auth_store.get_token_usage_by_source_key")
+@patch("auth.auth_store.get_token_usage_by_source_key")
 def test_hydrate_chat_room_message_metadata_persists_shape(mock_lookup):
     mock_lookup.return_value = None
     payload = {

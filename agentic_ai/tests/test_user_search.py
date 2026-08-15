@@ -1,6 +1,6 @@
 import pytest
 
-from auth_store import create_local_user, init_auth_db, list_users, count_users
+from auth.auth_store import create_local_user, init_auth_db, list_users, count_users
 
 
 @pytest.fixture
@@ -12,7 +12,7 @@ def auth_db(tmp_path, monkeypatch):
 
 
 def _create_user(email: str, name: str):
-    from auth_service import _hash_password
+    from auth.auth_service import _hash_password
 
     return create_local_user(email, _hash_password("password123"), name)
 

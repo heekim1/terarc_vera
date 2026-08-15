@@ -1,6 +1,6 @@
 """Tests for Guideline venue label and version ingest helpers."""
 
-from resources_layout import logical_document_series, venue_label_from_layout
+from corpus.resources_layout import logical_document_series, venue_label_from_layout
 
 
 def test_guideline_internal_only_venue_is_internal():

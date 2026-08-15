@@ -14,7 +14,7 @@ def test_purge_before_reembed_only_touches_active_profile(monkeypatch):
         return 0
 
     monkeypatch.setattr(
-        "corpus_purge.purge_corpus_document_embeddings",
+        "corpus.corpus_purge.purge_corpus_document_embeddings",
         _fake_purge,
     )
     inp = SimpleNamespace(

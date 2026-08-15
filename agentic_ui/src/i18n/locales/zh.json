@@ -360,6 +360,8 @@
     "purging": "清除中…",
     "runIngest": "运行采集",
     "ingestRunning": "正在采集…",
+    "ingestAlreadyRunning": "采集已在进行中。请等待完成——不能为其他资源类型或分类再启动一次采集。",
+    "ingestBusyHint": "整个语料库同一时间只能运行一次采集。其他资源类型和分类需等当前任务结束后再开始。",
     "confirmPurgeOrphans": "清除孤立索引条目？将删除磁盘上已不存在文件的向量/目录行。",
     "ingestStarted": "采集已开始。",
     "ingestCompleted": "采集已完成。",

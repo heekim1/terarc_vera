@@ -15,11 +15,11 @@ Generated files: catalog.json (input) and catalog.sqlite under the resolved cata
 Rebuild from catalog.json: remove catalog.sqlite and any sibling files matching catalog.sqlite-* in that folder
 (wal/journal leftovers), then run ingest. The next ingest recreates the database from catalog.json.
 
-CLI (from repo or agentic_ai/):
+CLI (from agentic_ai/):
 
-    python catalog_sqlite.py
-    python catalog_sqlite.py -j /path/to/catalog.json -o /path/to/catalog.sqlite --overwrite
-    ./catalog_sqlite.py --json-path catalog.json --sqlite-path catalog.sqlite -f
+    python -m catalog.catalog_sqlite
+    python -m catalog.catalog_sqlite -j /path/to/catalog.json -o /path/to/catalog.sqlite --overwrite
+    python -m catalog.catalog_sqlite --json-path catalog.json --sqlite-path catalog.sqlite -f
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from resources_layout import builtin_resource_types
+from corpus.resources_layout import builtin_resource_types
 
 logger = logging.getLogger(__name__)
 
@@ -105,7 +105,7 @@ def _catalog_dir_workspace_sibling() -> Optional[str]:
     Desktop/terarc_vera next to Desktop/terarc_vera_data/Catalog.
     """
     try:
-        repo_root = Path(__file__).resolve().parent.parent
+        repo_root = Path(__file__).resolve().parent.parent.parent
         candidate = repo_root.parent / "terarc_vera_data" / "Catalog"
         if candidate.is_dir():
             return str(candidate)

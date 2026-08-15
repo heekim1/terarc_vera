@@ -39,11 +39,11 @@ from langchain_chroma import Chroma
 from langchain_community.cache import SQLiteCache
 from langchain_core.globals import set_llm_cache
 
-from admin_routes import router as admin_router
-from admin_ingest_routes import router as admin_ingest_router
-from corpus_reload import ensure_corpus_fresh, register_corpus_reload_hook, sync_corpus_stamp_seen
-from auth_routes import router as auth_router
-from auth_service import log_request_usage, persist_token_billing, resolve_user_id_optional, startup_auth
+from admin.admin_routes import router as admin_router
+from admin.admin_ingest_routes import router as admin_ingest_router
+from corpus.corpus_reload import ensure_corpus_fresh, register_corpus_reload_hook, sync_corpus_stamp_seen
+from auth.auth_routes import router as auth_router
+from auth.auth_service import log_request_usage, persist_token_billing, resolve_user_id_optional, startup_auth
 from agent import UnifiedDataAgent, VectorIndexNotBuiltError
 from llm_models import default_model_id, max_tokens_for_model, models_for_api
 from model_registry import (
@@ -56,20 +56,20 @@ from model_registry import (
     resolve_stack,
     stacks_for_api,
 )
-from catalog_sqlite import (
+from catalog.catalog_sqlite import (
     catalog_resources_breakdown,
     catalog_sqlite_path,
     sql_custom_table_info,
     sqlite_uri_from_path,
 )
 from agent_middleware_guardrails import evaluate_input_guard
-from chat_attachments import (
+from chat.chat_attachments import (
     build_attachment_context,
     is_attachment_direct_query,
     merge_question_with_attachments,
     user_message_for_storage,
 )
-from token_usage import TokenUsageTracker
+from usage.token_usage import TokenUsageTracker
 
 # -----------------------------------------------------------------------------
 # Logging
@@ -79,7 +79,7 @@ logging.basicConfig(
     level=LOG_LEVEL,
     format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
 )
-logger = logging.getLogger("predsciquery.server")
+logger = logging.getLogger("vera.server")
 
 # Anthropic HTTPS calls (e.g. POST https://api.anthropic.com/v1/messages):
 # - ANTHROPIC_LOG=debug in agentic_ai/.env — official SDK logging of request/response details
@@ -180,7 +180,7 @@ _APP_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
 def _resolve_resources_root() -> str:
-    from resources_layout import resolve_resources_root
+    from corpus.resources_layout import resolve_resources_root
 
     resolved = resolve_resources_root()
     if resolved:
@@ -197,7 +197,7 @@ def _resource_type_roots() -> List[Tuple[str, str]]:
 
     Built lazily so env / newly created admin types are visible without restart.
     """
-    from resources_layout import list_all_resource_types
+    from corpus.resources_layout import list_all_resource_types
 
     return [
         (rt, os.path.join(_RESOURCES_ROOT, rt))
@@ -293,7 +293,7 @@ def _catalog_source_path_by_document_id(document_id: str) -> Optional[str]:
     try:
         import sqlite3
 
-        from catalog_sqlite import catalog_sqlite_path
+        from catalog.catalog_sqlite import catalog_sqlite_path
 
         db_path = catalog_sqlite_path()
         if not db_path or not os.path.isfile(db_path):
@@ -333,7 +333,7 @@ def _catalog_source_path_by_label(label: str) -> Optional[str]:
     try:
         import sqlite3
 
-        from catalog_sqlite import catalog_sqlite_path
+        from catalog.catalog_sqlite import catalog_sqlite_path
 
         db_path = catalog_sqlite_path()
         if not db_path or not os.path.isfile(db_path):
@@ -398,7 +398,7 @@ def _catalog_paths_for_basename(basename: str) -> List[str]:
     try:
         import sqlite3
 
-        from catalog_sqlite import catalog_sqlite_path
+        from catalog.catalog_sqlite import catalog_sqlite_path
 
         db_path = catalog_sqlite_path()
         if not db_path or not os.path.isfile(db_path):
@@ -851,7 +851,7 @@ def _hydrate_assistant_message_metadata(
     if msg.get("model") and msg.get("stack_id") and msg.get("token_usage"):
         return False
 
-    from auth_store import get_token_usage_by_source_key
+    from auth.auth_store import get_token_usage_by_source_key
 
     row = get_token_usage_by_source_key(_chat_message_source_key(room_id, msg_id))
     if not row:
@@ -928,7 +928,7 @@ def _list_chat_rooms(user_id: str) -> List[ChatRoomSummary]:
 
 
 def _room_transcript_text(payload: Dict[str, Any]) -> str:
-    from chat_export_render import message_content_to_plain
+    from chat.chat_export_render import message_content_to_plain
 
     topic = str(payload.get("topic", "Untitled Topic"))
     room_id = str(payload.get("id", ""))
@@ -955,7 +955,7 @@ def _room_transcript_text(payload: Dict[str, Any]) -> str:
 
 
 def _room_transcript_html(payload: Dict[str, Any]) -> str:
-    from chat_export_render import EXPORT_HTML_STYLES, message_content_to_html
+    from chat.chat_export_render import EXPORT_HTML_STYLES, message_content_to_html
 
     topic = html.escape(str(payload.get("topic", "Untitled Topic")))
     room_id = html.escape(str(payload.get("id", "")))
@@ -994,7 +994,7 @@ def _export_chat_room_pdf(payload: Dict[str, Any], out_path: str) -> None:
     from reportlab.lib.styles import getSampleStyleSheet
     from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
-    from chat_export_render import (
+    from chat.chat_export_render import (
         _TableBlock,
         _TextBlock,
         build_pdf_table_flowable,
@@ -1564,7 +1564,7 @@ async def startup_event():
     register_corpus_reload_hook(_reload_agent_corpus)
     sync_corpus_stamp_seen()
     try:
-        from ingest_job_store import mark_stale_running_jobs_lost
+        from ingest_jobs.ingest_job_store import mark_stale_running_jobs_lost
 
         n = mark_stale_running_jobs_lost()
         if n:
@@ -1601,8 +1601,8 @@ def _user_profile_from_request(request: Request) -> Optional[Dict[str, str]]:
 
 def _corpus_acl_for_user(user_id: str):
     """Resolve group → corpus allowlist (cheap auth.sqlite read; filter applied once in Chroma/SQL)."""
-    from auth_store import get_user_by_id
-    from corpus_acl import resolve_corpus_acl
+    from auth.auth_store import get_user_by_id
+    from corpus.corpus_acl import resolve_corpus_acl
 
     user = get_user_by_id(user_id) if user_id else None
     return resolve_corpus_acl(
@@ -1635,7 +1635,7 @@ def _lookup_catalog_acl_fields(
     try:
         import sqlite3
 
-        from catalog_sqlite import catalog_sqlite_path
+        from catalog.catalog_sqlite import catalog_sqlite_path
 
         db_path = catalog_sqlite_path()
         if db_path and os.path.isfile(db_path):
@@ -1679,7 +1679,7 @@ def _assert_source_file_acl(
     document_id: Optional[str] = None,
     basename: Optional[str] = None,
 ) -> None:
-    from corpus_acl import catalog_row_allowed
+    from corpus.corpus_acl import catalog_row_allowed
 
     if getattr(acl, "unrestricted", True):
         return
@@ -1885,7 +1885,7 @@ async def list_llm_models(_user_id: Annotated[str, Depends(_authenticated_user_i
 
 
 def _catalog_resources_response(acl: Optional[Any] = None) -> CatalogResourcesResponse:
-    from resources_layout import list_all_resource_types, list_category_dirs, resolve_resources_root
+    from corpus.resources_layout import list_all_resource_types, list_category_dirs, resolve_resources_root
 
     breakdown = catalog_resources_breakdown()
     root = resolve_resources_root()
@@ -1923,7 +1923,7 @@ def _filter_catalog_resources_by_acl(
     if getattr(acl, "deny_all", False):
         return CatalogResourcesResponse(resource_types={})
 
-    from corpus_acl import catalog_row_allowed
+    from corpus.corpus_acl import catalog_row_allowed
 
     filtered: Dict[str, CatalogResourceTypeSummary] = {}
     for rt, summary in (response.resource_types or {}).items():
@@ -2344,7 +2344,7 @@ async def chat_room_query_stream(
                 progress_callback({"step": "Synthesize final response", "status": "completed"})
             elif attach_names and is_attachment_direct_query(question, has_attachments=True):
                 print(f"⚡ [{req_id}] attachment direct path ({len(attach_names)} file(s))")
-                from chart_spec import is_chart_intent
+                from charts.chart_spec import is_chart_intent
 
                 prefer_chart = is_chart_intent(question)
                 progress_callback(

@@ -10,7 +10,7 @@ import jwt
 from fastapi import HTTPException
 from jwt import PyJWKClient
 
-logger = logging.getLogger("predsciquery.auth_idp")
+logger = logging.getLogger("vera.auth_idp")
 
 
 def _work_issuer(tenant_id: str) -> str:

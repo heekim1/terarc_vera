@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from corpus_acl import (
+from corpus.corpus_acl import (
     CorpusAcl,
     CorpusScope,
     append_sql_acl,
@@ -97,7 +97,7 @@ def test_resolve_no_groups_builtins_only(tmp_path, monkeypatch):
     monkeypatch.setenv("CORPUS_ACL_ENABLED", "true")
     monkeypatch.delenv("CORPUS_BUILTIN_RESOURCE_TYPES", raising=False)
     monkeypatch.delenv("CORPUS_PUBLIC_RESOURCE_TYPES", raising=False)
-    from auth_store import create_local_user, init_auth_db
+    from auth.auth_store import create_local_user, init_auth_db
 
     init_auth_db()
     user = create_local_user("acl@example.com", "hash", "A")
@@ -113,7 +113,7 @@ def test_resolve_group_adds_to_builtins(tmp_path, monkeypatch):
     monkeypatch.setenv("CORPUS_ACL_ENABLED", "true")
     monkeypatch.delenv("CORPUS_BUILTIN_RESOURCE_TYPES", raising=False)
     monkeypatch.delenv("CORPUS_PUBLIC_RESOURCE_TYPES", raising=False)
-    from auth_store import (
+    from auth.auth_store import (
         create_group,
         create_local_user,
         init_auth_db,
@@ -160,7 +160,7 @@ def test_acl_disabled(monkeypatch):
 def test_superuser_unrestricted(tmp_path, monkeypatch):
     monkeypatch.setenv("AUTH_DB_PATH", str(tmp_path / "auth.sqlite"))
     monkeypatch.setenv("CORPUS_ACL_ENABLED", "true")
-    from auth_store import create_local_user, init_auth_db
+    from auth.auth_store import create_local_user, init_auth_db
 
     init_auth_db()
     user = create_local_user("su@example.com", "hash", "SU")

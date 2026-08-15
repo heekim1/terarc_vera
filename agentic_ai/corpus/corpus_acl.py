@@ -23,7 +23,7 @@ import os
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-from resources_layout import (
+from .resources_layout import (
     builtin_resource_types,
     content_type_for,
     list_all_resource_types,
@@ -99,7 +99,7 @@ def resolve_corpus_acl(
     if not user_id:
         return CorpusAcl(unrestricted=False, scopes=builtins)
 
-    from auth_store import list_group_ids_for_user, list_corpus_scopes_for_groups
+    from auth.auth_store import list_group_ids_for_user, list_corpus_scopes_for_groups
 
     group_ids = list_group_ids_for_user(user_id)
     group_scopes = list_corpus_scopes_for_groups(group_ids) if group_ids else []

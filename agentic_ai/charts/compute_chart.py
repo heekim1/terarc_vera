@@ -13,7 +13,7 @@ import json
 import re
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from chart_spec import (
+from .chart_spec import (
     build_chart_result,
     infer_chart_type_hint,
     is_chart_intent,
@@ -866,7 +866,7 @@ def compute_attachment_chart(
     combined_body = "\n".join(combined_body_parts)
 
     # Plural "create charts" → emit category pie + week line when both exist.
-    from chart_spec import wants_multiple_charts
+    from .chart_spec import wants_multiple_charts
 
     if wants_multiple_charts(q) and combined_body.strip():
         multi = _build_multi_charts_from_text(
@@ -1001,7 +1001,7 @@ def compute_attachment_charts(
     chart_hint: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     """Return one or more chart results for an attachment (multi when asked for charts)."""
-    from chart_spec import wants_multiple_charts
+    from .chart_spec import wants_multiple_charts
 
     q = (question or "").strip()
     sections = _split_attachment_sections(attachment_block)

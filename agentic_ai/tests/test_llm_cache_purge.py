@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-from corpus_purge import (
+from corpus.corpus_purge import (
     clear_llm_cache,
     llm_cache_terms_for_document,
     purge_llm_cache_matching,
@@ -40,7 +40,7 @@ def test_clear_llm_cache_removes_all_rows(tmp_path, monkeypatch):
     conn.commit()
     conn.close()
 
-    monkeypatch.setattr("corpus_purge._llm_cache_db_path", lambda: cache)
+    monkeypatch.setattr("corpus.corpus_purge._llm_cache_db_path", lambda: cache)
     removed = clear_llm_cache()
     assert removed == 2
     conn = sqlite3.connect(str(cache))
@@ -65,7 +65,7 @@ def test_purge_llm_cache_matching_series_term(tmp_path, monkeypatch):
     conn.commit()
     conn.close()
 
-    monkeypatch.setattr("corpus_purge._llm_cache_db_path", lambda: cache)
+    monkeypatch.setattr("corpus.corpus_purge._llm_cache_db_path", lambda: cache)
     terms = llm_cache_terms_for_document(
         document_id="Predicine_Bioinformatics_FAQ_v2.0b",
         filename="Predicine_Bioinformatics_FAQ_v2.0b.docx",

@@ -174,7 +174,7 @@ def _is_markdown_table_separator(line: str) -> bool:
 
 
 def split_export_blocks(content: str) -> List[ExportBlock]:
-    from chart_spec import extract_chart_specs_from_markdown
+    from charts.chart_spec import extract_chart_specs_from_markdown
 
     # Replace ```chart fences with a short title marker; keep following markdown tables.
     cleaned, _charts = extract_chart_specs_from_markdown(content or "")
